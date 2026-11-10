@@ -1,5 +1,5 @@
-import { Extension, Editor, Range } from '@tiptap/core';
-import Suggestion, { SuggestionProps } from '@tiptap/suggestion';
+import { Extension } from '@tiptap/core';
+import Suggestion from '@tiptap/suggestion';
 import { ReactRenderer } from '@tiptap/react';
 import tippy from 'tippy.js';
 import 'tippy.js/dist/tippy.css';
@@ -30,7 +30,7 @@ interface SlashCommandItem {
   description: string;
   icon: React.ReactElement;
   group: CommandGroup;
-  command: (args: { editor: Editor; range: Range }) => void;
+  command: (args: { editor: any; range: any }) => void;
 }
 
 const GROUP_LABELS: Record<CommandGroup, string> = {
@@ -204,7 +204,7 @@ export const SlashCommand = Extension.create({
       suggestion: {
         char: '/',
         allowSpaces: true,
-        command: ({ editor, range, props }: { editor: Editor; range: Range; props: SlashCommandItem }) => {
+        command: ({ editor, range, props }: any) => {
           props.command({ editor, range });
         },
       },
@@ -228,11 +228,11 @@ export const SlashCommand = Extension.create({
             ).slice(0, 10);
         },
         render: () => {
-            let component: ReactRenderer;
-            let popup: ReturnType<typeof tippy>;
+            let component: any;
+            let popup: any;
 
             return {
-                onStart: (props: SuggestionProps) => {
+                onStart: (props: any) => {
                     component = new ReactRenderer(SlashCommandList, {
                         props,
                         editor: props.editor,
@@ -252,7 +252,7 @@ export const SlashCommand = Extension.create({
                         placement: 'bottom-start',
                     });
                 },
-                onUpdate(props: SuggestionProps) {
+                onUpdate(props: any) {
                     component.updateProps(props);
 
                     if (!props.clientRect) {
@@ -263,7 +263,7 @@ export const SlashCommand = Extension.create({
                         getReferenceClientRect: props.clientRect,
                     });
                 },
-                onKeyDown(props: SuggestionProps) {
+                onKeyDown(props: any) {
                     if (props.event.key === 'Escape') {
                         popup[0].hide();
                         return true;

@@ -1,11 +1,10 @@
 import { mergeAttributes, Node } from '@tiptap/core';
-import Suggestion, { SuggestionProps } from '@tiptap/suggestion';
+import Suggestion from '@tiptap/suggestion';
 import { ReactRenderer } from '@tiptap/react';
 import tippy from 'tippy.js';
 import 'tippy.js/dist/tippy.css'; 
 import { TagList } from '../TagList';
 import { PluginKey } from '@tiptap/pm/state';
-import { Tag } from '../../../../types';
 
 export const TagExtension = Node.create({
   name: 'tag',
@@ -108,11 +107,11 @@ export const TagExtension = Node.create({
                 const allTags = await res.json();
                 
                 const filtered = allTags
-                    .filter((tag: Tag) => tag.name.toLowerCase().includes(query.toLowerCase()))
+                    .filter((tag: any) => tag.name.toLowerCase().includes(query.toLowerCase()))
                     .slice(0, 5);
                 
                 // Add "Create new" option if query doesn't match exactly
-                if (query && !filtered.find((t: Tag) => t.name.toLowerCase() === query.toLowerCase())) {
+                if (query && !filtered.find((t: any) => t.name.toLowerCase() === query.toLowerCase())) {
                     filtered.push({ name: query, isCreate: true });
                 }
                 
@@ -124,11 +123,11 @@ export const TagExtension = Node.create({
         },
 
         render: () => {
-          let component: ReactRenderer;
-          let popup: ReturnType<typeof tippy>;
+          let component: any;
+          let popup: any;
 
           return {
-            onStart: (props: SuggestionProps) => {
+            onStart: (props: any) => {
               component = new ReactRenderer(TagList, {
                 props,
                 editor: props.editor,
@@ -149,7 +148,7 @@ export const TagExtension = Node.create({
               });
             },
 
-            onUpdate(props: SuggestionProps) {
+            onUpdate(props: any) {
               component.updateProps(props);
 
               if (!props.clientRect) {
@@ -161,7 +160,7 @@ export const TagExtension = Node.create({
               });
             },
 
-            onKeyDown(props: SuggestionProps) {
+            onKeyDown(props: any) {
               if (props.event.key === 'Escape') {
                 popup[0].hide();
                 return true;

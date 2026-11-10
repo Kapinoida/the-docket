@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { Task, RecurrenceRule, CommitmentLevel, Page } from '@/types';
+import { Task, RecurrenceRule, CommitmentLevel } from '@/types';
 import { format } from 'date-fns';
 import { Calendar, X, Repeat } from 'lucide-react';
 import { DatePickerPopover } from './v2/DatePickerPopover';
@@ -10,10 +10,10 @@ import { parseLocalDateNode } from '@/lib/dateUtils';
 interface TaskEditorProps {
   task?: Task;
   folderId?: string;
-  onSave: (taskUpdates: Partial<Task>) => void;
+  onSave: (taskUpdates: any) => void;
   onClose: () => void;
   isInTab?: boolean;
-  onNoteSelect?: (note: Page) => void;
+  onNoteSelect?: (note: any) => void;
 }
 
 export default function TaskEditor({ task, onSave, onClose, isInTab = false }: TaskEditorProps) {
@@ -80,7 +80,7 @@ export default function TaskEditor({ task, onSave, onClose, isInTab = false }: T
     try {
       const startTime = dueDate ? new Date(`${dueDate}T${dueTime || '00:00'}:00`) : null;
       const parsedFollowUp = followUpDate ? new Date(`${followUpDate}T12:00:00`) : null;
-      const updates: Partial<Task> = {
+      const updates: any = {
         content: content.trim(),
         due_date: startTime,
         end_time: startTime && endTime && endTime.getTime() !== startTime.getTime() ? endTime : null,

@@ -3,8 +3,8 @@ import { Editor } from '@tiptap/react';
 import { GROUP_LABELS, type SlashCommandItem, type CommandGroup } from './extensions/SlashCommand';
 
 interface SlashCommandListProps {
-  items: SlashCommandItem[];
-  command: (item: SlashCommandItem) => void;
+  items: any[];
+  command: any;
   editor: Editor;
 }
 
@@ -59,7 +59,7 @@ export const SlashCommandList = forwardRef((props: SlashCommandListProps, ref) =
 
   // Group the items, preserving their original indices so selectedIndex stays valid
   const groupedItems = useMemo(() => {
-    const groups: { group: CommandGroup; items: { item: SlashCommandItem; index: number }[] }[] = [];
+    const groups: { group: CommandGroup; items: { item: any; index: number }[] }[] = [];
     props.items.forEach((item, index) => {
       const g = (item as SlashCommandItem).group || 'basic';
       let bucket = groups.find(b => b.group === g);

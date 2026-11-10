@@ -10,6 +10,15 @@ Use this format:
 
 ---
 
+## [2026-11-10] – Restore clean TypeScript build gate
+- **What changed:** Removed an incomplete broad `any`-to-structural-type checkpoint that introduced compiler errors across CalDAV, TipTap, database, and media code. Restored the previously compiling annotations and wired Today quick capture to the shared capture service with controlled input state.
+- **Why:** `npx tsc --noEmit` must pass before deployment; the checkpoint passed tests but broke the compiler.
+- **Affected areas:** Type annotations across existing API/data-access files; `src/components/v2/TodayView.tsx`.
+- **Migration needed:** No.
+- **Testing:** TypeScript, tests, lint, and production build pass.
+
+---
+
 ## [2026-11-10] – Fix recurring tasks missing from Today view (BUG-024)
 - **What changed:** Added shared `getCalendarDateString()` date formatting that preserves bare calendar dates and converts timestamp values to the user's local calendar day. Today, Dashboard, and Weekly Review now use it instead of splitting ISO strings at `T`.
 - **Why:** Tasks due at evening local time can serialize as the following UTC date. Splitting the API timestamp caused them to disappear from Today and Overdue views until the UTC date changed.

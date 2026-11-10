@@ -15,10 +15,13 @@ import EventDetailModal from '../modals/EventDetailModal';
 import { apiFetch, AuthError } from '@/lib/api';
 import { groupTasksByCommitment, sortTodayTasks } from '@/lib/todayPlanning';
 import TaskCaptureInput from './TaskCaptureInput';
+import { createTaskFromCapture, getTaskDueDate } from '@/lib/taskCapture';
 
 export default function TodayView() {
   const { tasks, events, initialLoading, refetch, updateLocalTask, removeLocalTask } = useSync();
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
+  const [quickAddValue, setQuickAddValue] = useState('');
+  const [quickAddDate, setQuickAddDate] = useState<Date | null>(null);
 
   const handleRefresh = async () => {
     await refetch();
@@ -66,6 +69,19 @@ export default function TodayView() {
           console.error('Failed to delete task', error);
           refetch();
       }
+  };
+
+  const handleQuickAdd = async () => {
+    const content = quickAddValue.trim();
+    if (!content) return;
+
+    await createTaskFromCapture({
+      content,
+      dueDate: getTaskDueDate('today', quickAddDate),
+      source: 'today',
+    });
+    setQuickAddValue('');
+    setQuickAddDate(null);
   };
 
   const todayStr = getCalendarDateString(new Date());
@@ -121,6 +137,12 @@ export default function TodayView() {
           placeholder="Add a task for today..."
           autoFocus
           className="group-focus-within:bg-bg-primary group-focus-within:border-accent-orange group-focus-within:ring-4 group-focus-within:ring-orange-500/10 text-lg"
+          value={quickAddValue}
+          onChange={(value, parsedDate) => {
+            setQuickAddValue(value);
+            setQuickAddDate(parsedDate);
+          }}
+          onSubmit={handleQuickAdd}
         />
       </div>
 

@@ -7,7 +7,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     try {
       const configs = await getCalDAVConfigs();
       return res.status(200).json(configs);
-    } catch (error: unknown) {
+    } catch (error: any) {
       console.error(error);
       return res.status(500).json({ error: 'Database error' });
     }
@@ -30,18 +30,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
          try {
              const fetchRes = await fetch(target);
              if (!fetchRes.ok) throw new Error(`Status ${fetchRes.status}`);
-         } catch (e: unknown) {
-             const message = e instanceof Error ? e.message : 'Unknown error';
-             return res.status(400).json({ error: 'Failed to access iCal URL: ' + message });
+         } catch (e: any) {
+             return res.status(400).json({ error: 'Failed to access iCal URL: ' + e.message });
          }
       } else {
           if (password) {
             try {
-              const testClient = await getCalDAVClient({ server_url, username, password });
+              const testClient = await getCalDAVClient({ server_url, username, password } as any);
               await testClient.login();
-            } catch (connError: unknown) {
-                 const message = connError instanceof Error ? connError.message : 'Unknown error';
-                 return res.status(400).json({ error: 'Connection failed: ' + message });
+            } catch (connError: any) {
+                 return res.status(400).json({ error: 'Connection failed: ' + connError.message });
             }
           }
       }
@@ -49,7 +47,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (id) {
         const isICalEdit = (calendar_url && (calendar_url.includes('.ics') || calendar_url.includes('/ical/'))) || (server_url && server_url.includes('.ics'));
 
-        const fields: Partial<CalDAVConfig> = {
+        const fields: Record<string, any> = {
           server_url,
           name: name,
           resource_type: resource_type || 'event_calendar',
@@ -82,7 +80,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(201).json(created);
       }
 
-    } catch (error: unknown) {
+    } catch (error: any) {
       console.error(error);
       return res.status(500).json({ error: 'Internal Server Error' });
     }

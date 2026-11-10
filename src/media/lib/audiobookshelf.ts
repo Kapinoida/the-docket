@@ -57,32 +57,6 @@ interface ABSProgress {
   lastUpdate: number;
 }
 
-interface AudiobookMediaItem {
-  title: string;
-  subtitle: string | null;
-  media_type: 'audiobook';
-  creators: string[];
-  performers: string[];
-  series_name: string | null;
-  series_position: number | null;
-  year: number | null;
-  genres: string[];
-  duration_seconds: number | null;
-  image_url: string;
-  description: string | null;
-  external_source: 'audiobookshelf';
-  external_id: string;
-  metadata: {
-    libraryId: string;
-    inLibrary: boolean;
-    lastUpdate: string | null;
-  };
-  status: 'wanted' | 'owned' | 'in_progress' | 'completed' | 'abandoned';
-  progress: number;
-  started_at: string | null;
-  completed_at: string | null;
-}
-
 interface ABSResponse<T> {
   results: T[];
   total: number;
@@ -175,7 +149,7 @@ class AudiobookshelfClient {
       progressMap.set(progress.libraryItemId, progress);
     }
 
-    const items: AudiobookMediaItem[] = [];
+    const items: any[] = [];
     let totalItems = 0;
     let inProgressCount = 0;
     let completedCount = 0;

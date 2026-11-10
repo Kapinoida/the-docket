@@ -29,7 +29,7 @@ export function useDebounce<T>(value: T, delay: number): T {
  * @param deps - Dependencies array for the callback
  * @returns The debounced callback function
  */
-export function useDebouncedCallback<T extends (...args: unknown[]) => void>(
+export function useDebouncedCallback<T extends (...args: any[]) => void>(
   callback: T,
   delay: number,
   deps: React.DependencyList = []
@@ -37,7 +37,7 @@ export function useDebouncedCallback<T extends (...args: unknown[]) => void>(
   const [debouncedCallback, setDebouncedCallback] = useState<T>(() => {
     let timeoutId: NodeJS.Timeout;
     
-    return ((...args: Parameters<T>) => {
+    return ((...args: any[]) => {
       clearTimeout(timeoutId);
       timeoutId = setTimeout(() => callback(...args), delay);
     }) as T;
@@ -46,7 +46,7 @@ export function useDebouncedCallback<T extends (...args: unknown[]) => void>(
   useEffect(() => {
     let timeoutId: NodeJS.Timeout;
     
-    const newDebouncedCallback = ((...args: Parameters<T>) => {
+    const newDebouncedCallback = ((...args: any[]) => {
       clearTimeout(timeoutId);
       timeoutId = setTimeout(() => callback(...args), delay);
     }) as T;

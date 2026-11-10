@@ -3,13 +3,6 @@ import type { NextApiRequest, NextApiResponse } from 'next';
 import { createPage, getPage, getPageItems, getTagsForItem, addItemToPage, deleteTask } from '../../../lib/db';
 import pool from '../../../lib/db';
 
-interface TipTapNode {
-  type?: string;
-  content?: TipTapNode[];
-  text?: string;
-  attrs?: Record<string, unknown>;
-}
-
 export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse
@@ -72,7 +65,7 @@ export default async function handler(
         } else {
           // List pages with filters
           let query = 'SELECT * FROM pages';
-          const params: unknown[] = [];
+          const params: any[] = [];
           
           if (folderId) {
              query += ' WHERE folder_id = $1 ORDER BY title ASC';
@@ -136,14 +129,14 @@ export default async function handler(
         } = req.body;
         
         const updateFields: string[] = [];
-        const updateValues: unknown[] = [];
+        const updateValues: any[] = [];
         let valueIdx = 1;
 
         if (newContent !== undefined) {
           const oldPage = await pool.query('SELECT content FROM pages WHERE id = $1', [pageId]);
           const oldContent = oldPage.rows[0]?.content;
 
-          const collectText = (node: TipTapNode): string => {
+          const collectText = (node: any): string => {
             if (!node) return '';
             if (node.type === 'text') return node.text || '';
             if (node.content && Array.isArray(node.content)) {
@@ -152,17 +145,17 @@ export default async function handler(
             return '';
           };
           
-          const stripDeadTaskNodes = (node: TipTapNode): TipTapNode => {
+          const stripDeadTaskNodes = (node: any): any => {
             if (!node || typeof node !== 'object') return node;
             if (node.content && Array.isArray(node.content)) {
               node.content = node.content
-                .map((child: TipTapNode) => {
+                .map((child: any) => {
                   const isDeadTask = child?.type === 'v2Task'
                     && (child.attrs?.taskId === null || child.attrs?.taskId === undefined)
                     && !collectText(child).trim();
                   return isDeadTask ? null : stripDeadTaskNodes(child);
                 })
-                .filter((child: TipTapNode) => child !== null);
+                .filter((child: any) => child !== null);
             }
             return node;
           };
@@ -175,9 +168,9 @@ export default async function handler(
           updateValues.push(contentToSave);
           
           if (oldContent) {
-            const extractTaskIds = (content: TipTapNode): number[] => {
+            const extractTaskIds = (content: any): number[] => {
               const ids: number[] = [];
-              const walk = (node: TipTapNode) => {
+              const walk = (node: any) => {
                 if (!node) return;
                 if (node.type === 'v2Task' && node.attrs?.taskId) {
                   ids.push(node.attrs.taskId);
@@ -312,7 +305,7 @@ export default async function handler(
         res.setHeader('Allow', ['GET', 'POST', 'PUT', 'DELETE']);
         return res.status(405).end(`Method ${method} Not Allowed`);
     }
-  } catch (error: unknown) {
+  } catch (error: any) {
     console.error('API Error:', error);
     return res.status(500).json({ 
         error: 'Internal Server Error'

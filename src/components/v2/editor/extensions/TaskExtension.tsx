@@ -1,7 +1,7 @@
 
 import { Node, mergeAttributes, InputRule } from '@tiptap/core';
-import { ReactNodeViewRenderer, NodeViewWrapper, ReactNodeViewProps } from '@tiptap/react';
-import { Node as ProseMirrorNode, Mark } from '@tiptap/pm/model';
+import { ReactNodeViewRenderer, NodeViewWrapper } from '@tiptap/react';
+import { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { Selection } from '@tiptap/pm/state';
 import { useState, useEffect, useRef } from 'react';
 import { EditorTaskItem } from '../../EditorTaskItem';
@@ -15,7 +15,7 @@ declare module '@tiptap/core' {
 }
 
 // Node View for V2 Task
-const V2TaskNodeView = ({ node, updateAttributes, editor, getPos, selected }: ReactNodeViewProps) => {
+const V2TaskNodeView = ({ node, updateAttributes, editor, getPos, selected }: any) => {
   const { taskId, autoFocus, pageId } = node.attrs;
   const [task, setTask] = useState<Task | null>(null);
 
@@ -62,14 +62,14 @@ const V2TaskNodeView = ({ node, updateAttributes, editor, getPos, selected }: Re
                                  const urlRegex = /https?:\/\/[^\s<>"{}|\\^`[\]]+/gi;
                                  const tr = editor.state.tr;
                                  let count = 0;
-                                  editor.state.doc.descendants((n: ProseMirrorNode, p: number) => {
+                                  editor.state.doc.descendants((n: any, p: number) => {
                                     if (!n.isText || p < pos || p > pos + node.nodeSize) return;
                                     const text = n.text || '';
                                     let match;
                                     urlRegex.lastIndex = 0;
                                     while ((match = urlRegex.exec(text)) !== null) {
                                       const $pos = editor.state.doc.resolve(p + match.index);
-                                      if ($pos.marks().some((m: Mark) => m.type.name === 'link')) continue;
+                                      if ($pos.marks().some((m: any) => m.type.name === 'link')) continue;
                                      tr.addMark(p + match.index, p + match.index + match[0].length, editor.schema.marks.link.create({ href: match[0] }));
                                      count++;
                                    }
@@ -277,14 +277,14 @@ export const TaskExtension = Node.create({
   addStorage() {
       return {
           markdown: {
-              serialize(state: unknown, node: ProseMirrorNode) {
+              serialize(state: any, node: any) {
                   const status = node.attrs.status === 'done' ? 'x' : ' ';
-                  (state as { write: (text: string) => void }).write(`- [${status}] `);
-                  (state as { text: (text: string, escape?: boolean) => void }).text(node.textContent, false);
-                  (state as { closeBlock: (node: ProseMirrorNode) => void }).closeBlock(node);
+                  state.write(`- [${status}] `);
+                  state.text(node.textContent, false);
+                  state.closeBlock(node);
               },
               parse: {
-                  setup(markdownit: unknown) {
+                  setup(markdownit: any) {
                       // We already handle parsing via input rules, but this is here for completeness.
                   }
               }

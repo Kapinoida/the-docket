@@ -80,16 +80,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         const vevent = vcal.getFirstSubcomponent('vevent');
         
         if (vevent) {
+          const v = vevent as any;
           const isAllDay = updateFields.is_all_day ?? event.is_all_day;
 
           if (updateFields.start_time) {
             if (isAllDay) {
-              const dateOnly = ICAL.Time.fromJSDate(finalStart, true);
-              dateOnly.isDate = true;
-              vevent.updatePropertyWithValue('dtstart', dateOnly);
+              const dateOnly = (ICAL.Time.fromJSDate as (date: Date, useUTC?: boolean) => ICAL.Time)(finalStart, true);
+              (dateOnly as any).isDate = true;
+              v.updatePropertyWithValue('dtstart', dateOnly);
             } else {
-              const icalDt = ICAL.Time.fromJSDate(finalStart, false);
-              vevent.updatePropertyWithValue('dtstart', icalDt);
+              const icalDt = (ICAL.Time.fromJSDate as (date: Date, useUTC?: boolean) => ICAL.Time)(finalStart, false);
+              v.updatePropertyWithValue('dtstart', icalDt);
             }
           }
           
@@ -97,12 +98,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             if (isAllDay) {
               const endDate = new Date(finalEnd);
               endDate.setUTCDate(endDate.getUTCDate() + 1);
-              const dateOnly = ICAL.Time.fromJSDate(endDate, true);
-              dateOnly.isDate = true;
-              vevent.updatePropertyWithValue('dtend', dateOnly);
+              const dateOnly = (ICAL.Time.fromJSDate as (date: Date, useUTC?: boolean) => ICAL.Time)(endDate, true);
+              (dateOnly as any).isDate = true;
+              v.updatePropertyWithValue('dtend', dateOnly);
             } else {
-              const icalDt = ICAL.Time.fromJSDate(finalEnd, false);
-              vevent.updatePropertyWithValue('dtend', icalDt);
+              const icalDt = (ICAL.Time.fromJSDate as (date: Date, useUTC?: boolean) => ICAL.Time)(finalEnd, false);
+              v.updatePropertyWithValue('dtend', icalDt);
             }
           }
 
@@ -112,7 +113,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             server_url: event.server_url,
             username: event.username,
             password: event.password,
-          });
+          } as any);
           await client.login();
 
           await updateCalendarObject({
@@ -125,17 +126,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
           await updateCalendarEventRawData(uid, event.calendar_id, updatedRawData);
         }
-      } catch (caldavError: unknown) {
+      } catch (caldavError: any) {
         return res.status(200).json({
           ...await getCalendarEventById(uid, event.calendar_id),
-          _caldav_error: caldavError instanceof Error ? caldavError.message : 'CalDAV sync failed',
+          _caldav_error: caldavError.message || 'CalDAV sync failed',
         });
       }
     }
 
     const updated = await getCalendarEventById(uid, event.calendar_id);
     return res.status(200).json(updated);
-  } catch (error: unknown) {
+  } catch (error: any) {
     console.error('PATCH event error:', error);
     return res.status(500).json({ error: 'Internal Server Error' });
   }

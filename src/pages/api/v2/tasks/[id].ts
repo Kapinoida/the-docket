@@ -2,20 +2,6 @@ import type { NextApiRequest, NextApiResponse } from 'next';
 import pool, { addItemToPage, createTombstone, deleteTaskReferences, updateTask, deleteTask } from '../../../../lib/db';
 import { spawnNextRecurrence } from '../../../../lib/recurrence';
 import { isValidEndTime } from '../../../../lib/taskTime';
-import type { TaskStatus, CommitmentLevel, RecurrenceRule } from '../../../../types';
-
-interface TaskUpdateFields {
-  content?: string;
-  status?: TaskStatus;
-  due_date?: string | null;
-  end_time?: Date | string | null;
-  recurrence_rule?: RecurrenceRule;
-  next_action?: string | null;
-  commitment_level?: CommitmentLevel | null;
-  waiting_on?: string | null;
-  waiting_since?: string | null;
-  follow_up_date?: Date | string | null;
-}
 
 export default async function handler(
   req: NextApiRequest,
@@ -51,7 +37,7 @@ export default async function handler(
             await addItemToPage(Number(addToPageId), taskId, "task");
         }
 
-        const fields: TaskUpdateFields = {};
+        const fields: Record<string, any> = {};
         if (content !== undefined) fields.content = content;
         if (status !== undefined) {
             fields.status = status;
@@ -120,7 +106,7 @@ export default async function handler(
         res.setHeader('Allow', ['PUT', 'DELETE']);
         return res.status(405).end(`Method ${req.method} Not Allowed`);
     }
-  } catch (error: unknown) {
+  } catch (error: any) {
     console.error('API Error:', error);
     return res.status(500).json({ error: 'Internal Server Error' });
   }

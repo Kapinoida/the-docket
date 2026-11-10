@@ -6,34 +6,6 @@ import { spawnNextRecurrence } from './recurrence';
 import { rruleToRecurrenceRule, recurrenceRuleToRrule } from './recurrenceCalc';
 import { RecurrenceRule } from '@/types';
 
-// Types for parsed iCal objects
-interface ParsedVTodo {
-  uid: string;
-  summary: string;
-  status: string | null;
-  due: Date | null;
-  lastModified: Date | null;
-  recurrenceRule: RecurrenceRule | null;
-}
-
-interface ParsedVEvent {
-  uid: string;
-  title: string;
-  description: string | null;
-  location: string | null;
-  status: string | null;
-  start_time: Date | null;
-  end_time: Date | null;
-  is_all_day: boolean;
-  rrule: string | null;
-  exdate: Date[];
-}
-
-interface RemoteObject {
-  url: string;
-  etag: string | null;
-}
-
 // Types
 export interface CalDAVConfig {
   id: number;
@@ -79,7 +51,7 @@ interface SyncResult {
 /**
  * Initialize the CalDAV client using stored configuration
  */
-export async function getCalDAVClient(config: Pick<CalDAVConfig, 'server_url' | 'username' | 'password'>): Promise<DAVClient> {
+export async function getCalDAVClient(config: CalDAVConfig): Promise<DAVClient> {
   return new DAVClient({
     serverUrl: config.server_url,
     credentials: {
@@ -150,8 +122,8 @@ function parseVEvent(icalData: string) {
     
     if (!vevent) return null;
 
-    const dtstart = vevent.getFirstPropertyValue('dtstart') as ICAL.Time | null;
-    const dtend = vevent.getFirstPropertyValue('dtend') as ICAL.Time | null;
+    const dtstart = vevent.getFirstPropertyValue('dtstart');
+    const dtend = vevent.getFirstPropertyValue('dtend');
     
     const parsed = {
       uid: vevent.getFirstPropertyValue('uid'),
@@ -163,7 +135,7 @@ function parseVEvent(icalData: string) {
       end_time: dtend ? dtend.toJSDate() : null,
       is_all_day: (() => {
           if (!dtstart) return false;
-          if (dtstart.isDate || dtstart.type === 'date') return true;
+          if ((dtstart as any).isDate || (dtstart as any).type === 'date') return true;
           if (dtstart && dtend) {
               const sJS = dtstart.toJSDate();
               const eJS = dtend.toJSDate();
@@ -197,8 +169,9 @@ function createVTodoString(uid: string, summary: string, status: string, dueDate
   vtodo.addPropertyWithValue('status', status === 'done' ? 'COMPLETED' : 'NEEDS-ACTION');
   
   if (dueDate) {
+    // @ts-expect-error - ical.js types are missing the useUTC argument
     const time = ICAL.Time.fromJSDate(dueDate, true);
-    time.isDate = true; // Force DATE-only (All Day) to avoid timezone shifts
+    (time as any).isDate = true; // Force DATE-only (All Day) to avoid timezone shifts
     vtodo.addPropertyWithValue('due', time);
   }
 
@@ -218,7 +191,7 @@ function createVTodoString(uid: string, summary: string, status: string, dueDate
 /**
  * Helper: Push Local changes to Remote and update ETag
  */
-async function pushLocalToRemote(client: DAVClient, config: CalDAVConfig, rObj: RemoteObject, local: LocalTask, parsed: ParsedVTodo | ParsedVEvent) {
+async function pushLocalToRemote(client: DAVClient, config: CalDAVConfig, rObj: any, local: LocalTask, parsed: any) {
     if (!parsed.uid) throw new Error("Parsed UID is missing");
     const vtodoStr = createVTodoString(parsed.uid, local.content, local.status, local.due_date, local.recurrence_rule);
     const auth = 'Basic ' + Buffer.from(config.username + ':' + config.password).toString('base64');
@@ -270,7 +243,7 @@ async function pushLocalToRemote(client: DAVClient, config: CalDAVConfig, rObj: 
 /**
  * Helper: Update Local from Remote
  */
-async function updateLocalFromRemote(localId: number, parsed: ParsedVTodo | ParsedVEvent, newEtag: string | undefined | null) {
+async function updateLocalFromRemote(localId: number, parsed: any, newEtag: string | undefined | null) {
     const statusStr = parsed.status ? parsed.status.toUpperCase() : '';
     const newStatus = statusStr === 'COMPLETED' ? 'done' : 'todo';
     const recurrenceRule = parsed.recurrenceRule || null;
@@ -326,13 +299,12 @@ export async function syncCalDAV(): Promise<SyncResult> {
         // Event sync remains active. See BUG-015 / ROADMAP.
         return { addedToRemote: 0, addedToLocal: 0, updatedRemote: 0, updatedLocal: 0, errors: [] } as SyncResult;
       }
-    } catch (e: unknown) {
+    } catch (e: any) {
       console.error(`[Sync] Error processing config ${config.id}:`, e);
-      const errorMessage = e instanceof Error ? e.message : String(e);
       // Return a partial result with the error
       return {
           addedToRemote: 0, addedToLocal: 0, updatedRemote: 0, updatedLocal: 0,
-          errors: [`Config ${config.id}: ${errorMessage}`]
+          errors: [`Config ${config.id}: ${e.message}`]
       } as SyncResult;
     }
   });
@@ -383,7 +355,7 @@ async function syncICal(config: CalDAVConfig, url: string): Promise<SyncResult> 
        const text = await res.text();
        const jcal = ICAL.parse(text);
        const comp = new ICAL.Component(jcal);
-        const vevents = comp.getAllSubcomponents('vevent');
+const vevents = (comp as any).getAllSubcomponents('vevent');
         
         const activeUids = new Set<string>();
        
@@ -418,7 +390,7 @@ async function syncICal(config: CalDAVConfig, url: string): Promise<SyncResult> 
             const is_all_day = vevent.getFirstPropertyValue('dtstart')?.type === 'date';
             
             // Extract RRULE using ICAL.Event wrapper for safety
-            const eventObj = new ICAL.Event(vevent);
+            const eventObj = new (ICAL as any).Event(vevent);
             let rrule: string | null = null;
             
             if (eventObj.isRecurring()) {
@@ -476,9 +448,9 @@ async function syncICal(config: CalDAVConfig, url: string): Promise<SyncResult> 
            `, [config.id, uidsArray]);
        }
 
-    } catch (e: unknown) {
+    } catch (e: any) {
         console.error('[Sync] iCal Error:', e);
-        result.errors.push(e instanceof Error ? e.message : String(e));
+        result.errors.push(e.message);
     }
     
     return result;
@@ -665,9 +637,9 @@ async function syncEvents(config: CalDAVConfig): Promise<SyncResult> {
         ]);
     }
 
-  } catch (error: unknown) {
+  } catch (error: any) {
     console.error('[Sync] Event Sync Error:', error);
-    result.errors.push(error instanceof Error ? error.message : String(error));
+    result.errors.push(error.message);
   }
 
   return result;
@@ -781,7 +753,7 @@ async function syncTasksForConfig(config: CalDAVConfig): Promise<SyncResult> {
                                 data: icalData,
                                 etag: etag,
                                 url: fetchUrl
-                            });
+                            } as any);
                             fetchOk++;
                         } else {
                             fetchFail++;
@@ -954,9 +926,9 @@ async function syncTasksForConfig(config: CalDAVConfig): Promise<SyncResult> {
        result.addedToRemote++;
     }
 
-  } catch (error: unknown) {
+  } catch (error: any) {
     console.error('CalDAV Sync Error:', error);
-    result.errors.push(error instanceof Error ? error.message : 'Unknown error');
+    result.errors.push(error.message || 'Unknown error');
   }
 
   return result;
