@@ -539,15 +539,16 @@ Statuses: `🔴 Not Started` | `🟡 In Progress` | `🟢 Complete` | `⛔ Block
   - If an AzuraCast station is offline, the `<audio>` element will fail silently. Add `onerror` handling with a toast notification.
   - The procedural music generator (`playNote`) uses `setTimeout` recursion. Make sure `stopMusic()` clears the timeout when switching to a stream source.
 
-- [ ] **Dashboard redesign / makeover** 🟢  
+- [x] **Dashboard redesign / makeover** 🟢
   *The current dashboard (`DashboardView.tsx`) is a basic single-column scroll: 4 stat cards → WeeklyCalendar → RecentNotes. Dave wants a proper makeover — better layout, more visual polish, smarter use of space. Consider: two-column desktop layout (calendar + tasks on one side, notes/quick actions on the other), ambient/stats widgets, quick-capture input, recent activity feed. Mobile: the current single-column scroll works but could use better visual hierarchy. The dashboard is the landing page — it should feel like a command center, not an afterthought.*  
   **Status:** 🟢 Complete  
   **Reported:** 2026-07-08 (via Hermes, from Dave)  
   *Completed: 2026-09-01*
 
-- [ ] **Inline page links in editor**  
+- [x] **Inline page links in editor** 🟢
   *Add autocomplete and proper back‑linking support via the `PageLinkExtension`; show backlinks panel.*  
-  **Status:** 🔴 Not Started
+  **Status:** 🟢 Complete
+  *Completed: 2026-10-19*
 
 - [ ] **Advanced search filters**  
   *Date range, tag intersection, folder scope, content type (page/task). Improve full‑text indexing.*  

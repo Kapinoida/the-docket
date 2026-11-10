@@ -1,15 +1,20 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import TodayView from '../TodayView';
 import { useSync } from '@/contexts/SyncContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useTaskEdit } from '@/contexts/TaskEditContext';
 import { apiFetch } from '@/lib/api';
+import { createTaskFromCapture } from '@/lib/taskCapture';
 
 jest.mock('@/contexts/SyncContext');
 jest.mock('@/contexts/ToastContext');
 jest.mock('@/contexts/TaskEditContext');
 jest.mock('@/lib/api');
+jest.mock('@/lib/taskCapture', () => ({
+  createTaskFromCapture: jest.fn(),
+  getTaskDueDate: jest.fn(() => new Date('2026-11-10T12:00:00')),
+}));
 jest.mock('../DailyJournalEditor', () => {
   const MockDailyJournalEditor = () => <div data-testid="daily-journal" />;
   MockDailyJournalEditor.displayName = 'MockDailyJournalEditor';
@@ -20,6 +25,7 @@ const mockUseSync = useSync as jest.MockedFunction<typeof useSync>;
 const mockUseToast = useToast as jest.MockedFunction<typeof useToast>;
 const mockUseTaskEdit = useTaskEdit as jest.MockedFunction<typeof useTaskEdit>;
 const mockApiFetch = apiFetch as jest.MockedFunction<typeof apiFetch>;
+const mockCreateTaskFromCapture = createTaskFromCapture as jest.MockedFunction<typeof createTaskFromCapture>;
 
 const today = new Date();
 today.setHours(12, 0, 0, 0);
@@ -91,6 +97,7 @@ describe('TodayView Commitment Sections', () => {
     });
     
     mockApiFetch.mockResolvedValue({});
+    mockCreateTaskFromCapture.mockResolvedValue({ task: mockTasks[0], source: 'today' });
   });
 
   it('renders Must section with must tasks', () => {
@@ -149,5 +156,25 @@ describe('TodayView Commitment Sections', () => {
 
     render(<TodayView />);
     expect(screen.getByText('All caught up!')).toBeInTheDocument();
+  });
+
+  it('captures a task for today and clears the input', async () => {
+    render(<TodayView />);
+    const input = screen.getByPlaceholderText('Add a task for today...');
+
+    fireEvent.change(input, { target: { value: 'Call the dentist' } });
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
+
+    await waitFor(() => expect(mockCreateTaskFromCapture).toHaveBeenCalledWith(expect.objectContaining({
+      content: 'Call the dentist',
+      source: 'today',
+    })));
+    await waitFor(() => expect(input).toHaveValue(''));
+  });
+
+  it('does not submit an empty task', () => {
+    render(<TodayView />);
+    fireEvent.keyDown(screen.getByPlaceholderText('Add a task for today...'), { key: 'Enter', code: 'Enter' });
+    expect(mockCreateTaskFromCapture).not.toHaveBeenCalled();
   });
 });

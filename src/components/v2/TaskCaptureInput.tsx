@@ -3,7 +3,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { CalendarDays, X } from 'lucide-react';
 import { parseCaptureText, formatCaptureDate } from '@/lib/captureParser';
-import { getTaskDueDate } from '@/lib/taskCapture';
 
 interface TaskCaptureInputProps {
   source: 'inbox' | 'today' | 'capture' | 'sidebar' | 'calendar';
@@ -61,42 +60,10 @@ export default function TaskCaptureInput({
     onChange(newValue, newParsedDate);
   };
 
-  // Get the effective due date based on source and calendar selection
-  const getEffectiveDueDate = (): Date | null | undefined => {
-    if (source === 'inbox') {
-      return undefined; // No date parsing for inbox
-    }
-    if (source === 'calendar') {
-      // Calendar uses the selector
-      if (calendarSelection === 'none') return null;
-      if (calendarSelection === 'today') {
-        const today = new Date();
-        today.setHours(12, 0, 0, 0);
-        return today;
-      }
-      if (calendarSelection === 'tomorrow') {
-        const tomorrow = new Date();
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        tomorrow.setHours(12, 0, 0, 0);
-        return tomorrow;
-      }
-    }
-    if (source === 'today') {
-      // Today defaults to today noon if no date is parsed
-      return parsedDate || (() => {
-        const today = new Date();
-        today.setHours(12, 0, 0, 0);
-        return today;
-      })();
-    }
-    // For capture and sidebar, use parsed date (may be null)
-    return parsedDate;
-  };
-
-  // Handle form submission
-  const handleFormSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (onSubmit) {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    const shouldSubmit = e.key === 'Enter' && (!multiline || e.ctrlKey || e.metaKey);
+    if (shouldSubmit && onSubmit) {
+      e.preventDefault();
       onSubmit();
     }
   };
@@ -146,33 +113,33 @@ export default function TaskCaptureInput({
 
   return (
     <div>
-      <form onSubmit={handleFormSubmit}>
-        <div className="relative">
-          {multiline ? (
-            <textarea
-              ref={inputRef}
-              value={value}
-              onChange={(e) => handleChange(e.target.value)}
-              placeholder={placeholder}
-              rows={3}
-              disabled={disabled}
-              className={`${baseInputClasses} resize-y`}
-              autoFocus={autoFocus}
-            />
-          ) : (
-            <input
-              ref={inputElementRef}
-              type="text"
-              value={value}
-              onChange={(e) => handleChange(e.target.value)}
-              placeholder={placeholder}
-              disabled={disabled}
-              className={baseInputClasses}
-              autoFocus={autoFocus}
-            />
-          )}
-        </div>
-      </form>
+      <div className="relative">
+        {multiline ? (
+          <textarea
+            ref={inputRef}
+            value={value}
+            onChange={(e) => handleChange(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder={placeholder}
+            rows={3}
+            disabled={disabled}
+            className={`${baseInputClasses} resize-y`}
+            autoFocus={autoFocus}
+          />
+        ) : (
+          <input
+            ref={inputElementRef}
+            type="text"
+            value={value}
+            onChange={(e) => handleChange(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder={placeholder}
+            disabled={disabled}
+            className={baseInputClasses}
+            autoFocus={autoFocus}
+          />
+        )}
+      </div>
       
       {(source !== 'inbox' && source !== 'today') && (
         <div className="flex items-center gap-2 mt-2">

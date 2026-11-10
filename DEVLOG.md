@@ -19,6 +19,15 @@ Use this format:
 
 ---
 
+## [2026-11-10] – Capture form cleanup and Today coverage
+- **What changed:** Removed the nested form from `TaskCaptureInput`; standalone inputs now submit on Enter while multiline capture preserves newlines and submits with Ctrl/Cmd+Enter. Removed unused date-selection logic from the shared input. Added Today capture tests for successful submission/reset and empty-input rejection. Corrected stale roadmap statuses for the completed Dashboard redesign and inline page links.
+- **Why:** Inbox rendered a form inside the shared capture component, causing React hydration warnings. Today capture also lacked regression coverage.
+- **Affected areas:** `src/components/v2/TaskCaptureInput.tsx`, `src/components/v2/__tests__/TodayView.test.tsx`, `ROADMAP.md`.
+- **Migration needed:** No.
+- **Testing:** Focused capture tests pass; full verification pending.
+
+---
+
 ## [2026-11-10] – Fix recurring tasks missing from Today view (BUG-024)
 - **What changed:** Added shared `getCalendarDateString()` date formatting that preserves bare calendar dates and converts timestamp values to the user's local calendar day. Today, Dashboard, and Weekly Review now use it instead of splitting ISO strings at `T`.
 - **Why:** Tasks due at evening local time can serialize as the following UTC date. Splitting the API timestamp caused them to disappear from Today and Overdue views until the UTC date changed.
