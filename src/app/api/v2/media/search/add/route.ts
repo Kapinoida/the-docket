@@ -2,6 +2,41 @@ import { NextResponse } from 'next/server';
 import { createTMDBClient } from '@/media/lib/tmdb';
 import { upsertMediaItem, getStats } from '@/media/lib/database';
 
+interface MovieDetails {
+  id: number;
+  title: string;
+  release_date: string;
+  runtime: number;
+  tagline: string;
+  imdb_id: string;
+  budget: number;
+  revenue: number;
+  genres: Array<{ id: number; name: string }>;
+  poster_path: string | null;
+  backdrop_path: string | null;
+  overview: string;
+  vote_average: number;
+  vote_count: number;
+  status: string;
+}
+
+interface TVDetails {
+  id: number;
+  name: string;
+  first_air_date: string;
+  episode_run_time: number[];
+  tagline: string;
+  number_of_seasons: number;
+  number_of_episodes: number;
+  genres: Array<{ id: number; name: string }>;
+  poster_path: string | null;
+  backdrop_path: string | null;
+  overview: string;
+  vote_average: number;
+  vote_count: number;
+  status: string;
+}
+
 export async function POST(request: Request) {
   try {
     const body = await request.json();
@@ -24,25 +59,25 @@ export async function POST(request: Request) {
     const client = createTMDBClient();
 
     // Fetch details from TMDB
-    let details;
+    let details: MovieDetails | TVDetails;
     if (mediaType === 'movie') {
-      details = await client.getMovieDetails(tmdbId);
+      details = await client.getMovieDetails(tmdbId) as MovieDetails;
     } else {
-      details = await client.getTVDetails(tmdbId);
+      details = await client.getTVDetails(tmdbId) as TVDetails;
     }
 
     // Transform to our media item format
     const isMovie = mediaType === 'movie';
-    const title = isMovie ? (details as any).title : (details as any).name;
-    const releaseDate = isMovie ? (details as any).release_date : (details as any).first_air_date;
+    const title = isMovie ? (details as MovieDetails).title : (details as TVDetails).name;
+    const releaseDate = isMovie ? (details as MovieDetails).release_date : (details as TVDetails).first_air_date;
     const year = releaseDate ? parseInt(releaseDate.split('-')[0]) : null;
     const durationSeconds = isMovie 
-      ? (details as any).runtime * 60 
-      : (details as any).episode_run_time?.[0] ? (details as any).episode_run_time[0] * 60 : null;
+      ? (details as MovieDetails).runtime * 60 
+      : (details as TVDetails).episode_run_time?.[0] ? (details as TVDetails).episode_run_time[0] * 60 : null;
 
     const mediaItem = {
       title,
-      subtitle: (details as any).tagline || null,
+      subtitle: isMovie ? (details as MovieDetails).tagline : (details as TVDetails).tagline || null,
       media_type: mediaType as 'movie' | 'tv',
       creators: [], // TMDB doesn't provide directors/creators in basic details
       performers: [],
@@ -57,17 +92,17 @@ export async function POST(request: Request) {
       external_id: tmdbId.toString(),
       metadata: {
         tmdbId: details.id,
-        imdbId: isMovie ? (details as any).imdb_id : null,
+        imdbId: isMovie ? (details as MovieDetails).imdb_id : null,
         voteAverage: details.vote_average,
         voteCount: details.vote_count,
         backdropUrl: client.getImageUrl(details.backdrop_path, 'w1280'),
         status: details.status,
         ...(isMovie ? {
-          budget: (details as any).budget,
-          revenue: (details as any).revenue,
+          budget: (details as MovieDetails).budget,
+          revenue: (details as MovieDetails).revenue,
         } : {
-          numberOfSeasons: (details as any).number_of_seasons,
-          numberOfEpisodes: (details as any).number_of_episodes,
+          numberOfSeasons: (details as TVDetails).number_of_seasons,
+          numberOfEpisodes: (details as TVDetails).number_of_episodes,
         }),
       },
       status: 'wanted' as const,

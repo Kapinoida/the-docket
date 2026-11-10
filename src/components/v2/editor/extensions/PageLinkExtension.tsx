@@ -1,16 +1,16 @@
 
-import { Node, mergeAttributes, InputRule } from '@tiptap/core';
-import { ReactNodeViewRenderer, NodeViewWrapper, ReactRenderer } from '@tiptap/react';
+import { Node, mergeAttributes, InputRule, Commands } from '@tiptap/core';
+import { ReactNodeViewRenderer, NodeViewWrapper, ReactRenderer, ReactNodeViewProps } from '@tiptap/react';
 import { useEffect, useState, useRef } from 'react';
 import { Page } from '../../../../types';
 import { FileText } from 'lucide-react';
-import Suggestion from '@tiptap/suggestion';
+import Suggestion, { SuggestionProps } from '@tiptap/suggestion';
 import tippy from 'tippy.js';
 import 'tippy.js/dist/tippy.css';
 import { PageLinkList } from '../PageLinkList';
 import { PluginKey } from '@tiptap/pm/state';
 
-const PageLinkNodeView = ({ node, updateAttributes, editor }: any) => {
+const PageLinkNodeView = ({ node, updateAttributes, editor }: ReactNodeViewProps) => {
   const { pageId, tempTitle } = node.attrs;
   const [page, setPage] = useState<Page | null>(null);
   const creatingRef = useRef(false);
@@ -118,7 +118,7 @@ export const PageLinkExtension = Node.create({
 
   addCommands() {
     return {
-        insertPageLink: (options: { pageId?: number, tempTitle?: string }) => ({ commands }: { commands: any }) => {
+        insertPageLink: (options: { pageId?: number, tempTitle?: string }) => ({ commands }: { commands: Commands }) => {
             return commands.insertContent({
                 type: this.name,
                 attrs: options
@@ -196,11 +196,11 @@ export const PageLinkExtension = Node.create({
           }
         },
         render: () => {
-          let component: any;
-          let popup: any;
+          let component: ReactRenderer;
+          let popup: ReturnType<typeof tippy>;
 
           return {
-            onStart: (props: any) => {
+            onStart: (props: SuggestionProps) => {
               component = new ReactRenderer(PageLinkList, {
                 props,
                 editor: props.editor,
@@ -221,7 +221,7 @@ export const PageLinkExtension = Node.create({
               });
             },
 
-            onUpdate(props: any) {
+            onUpdate(props: SuggestionProps) {
               component.updateProps(props);
 
               if (!props.clientRect) {
@@ -233,7 +233,7 @@ export const PageLinkExtension = Node.create({
               });
             },
 
-            onKeyDown(props: any) {
+            onKeyDown(props: SuggestionProps) {
               if (props.event.key === 'Escape') {
                 popup[0].hide();
                 return true;

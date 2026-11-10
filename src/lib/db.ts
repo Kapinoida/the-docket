@@ -1,5 +1,103 @@
 import { Pool } from 'pg';
-import { Page, Task, PageItem, PageItemType } from '../types';
+import { Page, Task, PageItem, PageItemType, RecurrenceRule, CalendarEvent } from '../types';
+
+// TipTap document node structure
+interface TipTapNode {
+  type?: string;
+  text?: string;
+  attrs?: Record<string, unknown>;
+  marks?: Array<{ type: string; attrs?: Record<string, unknown> }>;
+  content?: TipTapNode[];
+}
+
+// Extended calendar event with config data
+interface CalendarEventWithConfig extends CalendarEvent {
+  calendar_name: string;
+  calendar_color: string;
+}
+
+// Database entity types
+interface Folder {
+  id: number;
+  name: string;
+  parent_id: number | null;
+  created_at: Date;
+  updated_at: Date;
+}
+
+interface PushSubscription {
+  id: number;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  created_at: Date;
+}
+
+interface TaskDueSoon {
+  id: number;
+  content: string;
+  due_date: Date;
+}
+
+interface CalDAVConfig {
+  id: number;
+  server_url: string;
+  username: string;
+  password: string;
+  calendar_url: string | null;
+  name: string | null;
+  resource_type: string;
+  enabled: boolean;
+  created_at: Date;
+  updated_at: Date;
+}
+
+interface PushSubscription {
+  id: number;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  created_at: Date;
+}
+
+interface TaskDueSoon {
+  id: number;
+  content: string;
+  due_date: Date;
+}
+
+interface CalDAVConfig {
+  id: number;
+  server_url: string;
+  username: string;
+  calendar_url: string;
+  enabled: boolean;
+  name: string;
+  resource_type: string;
+  color: string;
+  created_at: Date;
+}
+
+interface CalendarEventWithSyncData {
+  id: string;
+  uid: string;
+  calendar_id: number;
+  start_time: string;
+  end_time: string;
+  title: string;
+  description?: string;
+  location?: string;
+  is_all_day: boolean;
+  rrule?: string;
+  etag?: string;
+  raw_data?: string;
+  server_url: string;
+  username: string;
+  password: string;
+  calendar_url: string;
+  calendar_name?: string;
+  calendar_color?: string;
+}
 
 // Database connection pool
 const pool = new Pool({
@@ -19,7 +117,7 @@ export default pool;
 
 export async function createPage(
   title: string, 
-  content: any = {}, 
+  content: TipTapNode = { type: 'doc', content: [] }, 
   folderId?: number,
   pageKind?: string,
   desiredOutcome?: string,
@@ -62,7 +160,7 @@ export async function getPage(id: number): Promise<Page | null> {
   };
 }
 
-export async function createTask(content: string, dueDate: Date | null = null, recurrenceRule: any = null, endTime: Date | null = null, nextAction: string | null = null, commitmentLevel: string | null = null): Promise<Task> {
+export async function createTask(content: string, dueDate: Date | null = null, recurrenceRule: RecurrenceRule | null = null, endTime: Date | null = null, nextAction: string | null = null, commitmentLevel: string | null = null): Promise<Task> {
   const res = await pool.query(
     'INSERT INTO tasks (content, due_date, end_time, recurrence_rule, next_action, commitment_level) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
     [content, dueDate, endTime, recurrenceRule, nextAction, commitmentLevel]
@@ -216,7 +314,7 @@ export async function deleteTaskReferences(taskId: number) {
     for (const page of pagesWithTask.rows) {
         let changed = false;
 
-        const removeTaskNode = (node: any): any => {
+        const removeTaskNode = (node: TipTapNode): TipTapNode => {
             if (!node) return node;
             
             if (node.type === 'v2Task' && node.attrs && node.attrs.taskId == taskId) {
@@ -226,8 +324,8 @@ export async function deleteTaskReferences(taskId: number) {
 
             if (node.content && Array.isArray(node.content)) {
                 node.content = node.content
-                    .map((child: any) => removeTaskNode(child))
-                    .filter((child: any) => child !== null);
+                    .map((child: TipTapNode) => removeTaskNode(child))
+                    .filter((child: TipTapNode) => child !== null);
             }
             return node;
         };
@@ -305,7 +403,7 @@ export interface GetTasksOptions {
 
 export async function getTasks(options: GetTasksOptions = {}): Promise<Task[]> {
   let query = `SELECT t.*, (SELECT p.title FROM page_items pi JOIN pages p ON p.id = pi.page_id WHERE pi.child_task_id = t.id LIMIT 1) as page_name`;
-  const params: any[] = [];
+  const params: unknown[] = [];
   let paramIdx = 1;
 
   if (options.since) {
@@ -346,7 +444,7 @@ export interface UpdateTaskFields {
   end_time?: Date | string | null;
   next_action?: string | null;
   commitment_level?: string | null;
-  recurrence_rule?: any;
+  recurrence_rule?: RecurrenceRule;
   waiting_on?: string | null;
   waiting_since?: Date | string | null;
   follow_up_date?: Date | string | null;
@@ -354,7 +452,7 @@ export interface UpdateTaskFields {
 
 export async function updateTask(id: number, fields: UpdateTaskFields): Promise<Task | null> {
   const setClauses: string[] = [];
-  const values: any[] = [];
+  const values: unknown[] = [];
   let paramIdx = 1;
 
   if (fields.content !== undefined) {
@@ -417,7 +515,7 @@ export async function deleteTask(id: number): Promise<void> {
 
 export async function deleteCompletedTasks(): Promise<number> {
   const completedRes = await pool.query("SELECT id FROM tasks WHERE status = 'done'");
-  const completedIds = completedRes.rows.map((r: any) => r.id);
+  const completedIds = completedRes.rows.map((r: { id: number }) => r.id);
 
   for (const taskId of completedIds) {
     await createTombstone(taskId);
@@ -430,12 +528,12 @@ export async function deleteCompletedTasks(): Promise<number> {
 
 // --- Folder Data Access ---
 
-export async function getFolders(): Promise<any[]> {
+export async function getFolders(): Promise<Folder[]> {
   const res = await pool.query('SELECT * FROM folders ORDER BY name ASC');
   return res.rows;
 }
 
-export async function createFolder(name: string, parentId?: number | null): Promise<any> {
+export async function createFolder(name: string, parentId?: number | null): Promise<Folder> {
   const res = await pool.query(
     'INSERT INTO folders (name, parent_id) VALUES ($1, $2) RETURNING *',
     [name, parentId || null]
@@ -443,9 +541,9 @@ export async function createFolder(name: string, parentId?: number | null): Prom
   return res.rows[0];
 }
 
-export async function updateFolder(id: number, fields: { name?: string; parent_id?: number | null }): Promise<any> {
+export async function updateFolder(id: number, fields: { name?: string; parent_id?: number | null }): Promise<Folder | null> {
   const setClauses: string[] = [];
-  const values: any[] = [];
+  const values: unknown[] = [];
   let paramIdx = 1;
 
   if (fields.name !== undefined) {
@@ -471,7 +569,7 @@ export async function deleteFolder(id: number): Promise<void> {
 
 // --- Calendar Event Data Access ---
 
-export async function getCalendarEvents(start: string, end: string): Promise<{ regular: any[]; recurring: any[] }> {
+export async function getCalendarEvents(start: string, end: string): Promise<{ regular: CalendarEventWithConfig[]; recurring: CalendarEventWithConfig[] }> {
   const regularQuery = `
     SELECT e.*, c.name as calendar_name, c.username, c.color as calendar_color
     FROM calendar_events e
@@ -495,9 +593,9 @@ export async function getCalendarEvents(start: string, end: string): Promise<{ r
   return { regular: regularRes.rows, recurring: recurringRes.rows };
 }
 
-export async function updateCalendarEvent(uid: string, calendarId: number, fields: { start_time?: string; end_time?: string; is_all_day?: boolean; last_synced_at?: Date }): Promise<any> {
+export async function updateCalendarEvent(uid: string, calendarId: number, fields: { start_time?: string; end_time?: string; is_all_day?: boolean; last_synced_at?: Date }): Promise<CalendarEvent | null> {
   const setClauses: string[] = [];
-  const values: any[] = [];
+  const values: unknown[] = [];
   let paramIdx = 1;
 
   if (fields.start_time !== undefined) {
@@ -525,7 +623,7 @@ export async function updateCalendarEvent(uid: string, calendarId: number, field
   return res.rows[0] || null;
 }
 
-export async function getCalendarEventWithConfig(uid: string, calendarId?: number): Promise<any> {
+export async function getCalendarEventWithConfig(uid: string, calendarId?: number): Promise<CalendarEventWithSyncData | null> {
   if (calendarId !== undefined) {
     const res = await pool.query(`
       SELECT e.*, c.server_url, c.username, c.password, c.calendar_url
@@ -549,7 +647,7 @@ export async function updateCalendarEventRawData(uid: string, calendarId: number
   await pool.query('UPDATE calendar_events SET raw_data = $1 WHERE uid = $2 AND calendar_id = $3', [rawData, uid, calendarId]);
 }
 
-export async function getCalendarEventById(uid: string, calendarId?: number): Promise<any> {
+export async function getCalendarEventById(uid: string, calendarId?: number): Promise<CalendarEventWithConfig | null> {
   if (calendarId !== undefined) {
     const res = await pool.query(`
       SELECT e.*, c.name as calendar_name, c.color as calendar_color
@@ -589,17 +687,17 @@ export async function hasPushSubscriptions(): Promise<boolean> {
   return res.rows[0].count > 0;
 }
 
-export async function getPushSubscriptions(): Promise<any[]> {
+export async function getPushSubscriptions(): Promise<PushSubscription[]> {
   const res = await pool.query('SELECT * FROM push_subscriptions');
   return res.rows;
 }
 
-export async function getPushSubscriptionByEndpoint(endpoint: string): Promise<any | null> {
+export async function getPushSubscriptionByEndpoint(endpoint: string): Promise<PushSubscription | null> {
   const res = await pool.query('SELECT * FROM push_subscriptions WHERE endpoint = $1', [endpoint]);
   return res.rows[0] || null;
 }
 
-export async function getTasksDueSoon(): Promise<any[]> {
+export async function getTasksDueSoon(): Promise<TaskDueSoon[]> {
   const res = await pool.query(`
     SELECT id, content, due_date
     FROM tasks
@@ -627,7 +725,7 @@ export async function removePushSubscriptionById(id: number): Promise<void> {
 
 // --- CalDAV Config Data Access ---
 
-export async function getCalDAVConfigs(): Promise<any[]> {
+export async function getCalDAVConfigs(): Promise<CalDAVConfig[]> {
   const res = await pool.query(`
     SELECT id, server_url, username, calendar_url, enabled, name, resource_type, color, created_at
     FROM caldav_configs
@@ -637,7 +735,7 @@ export async function getCalDAVConfigs(): Promise<any[]> {
   return res.rows;
 }
 
-export async function createCalDAVConfig(fields: { server_url: string; username: string; password: string; calendar_url: string; name: string; resource_type: string; color: string }): Promise<any> {
+export async function createCalDAVConfig(fields: { server_url: string; username: string; password: string; calendar_url: string; name: string; resource_type: string; color: string }): Promise<CalDAVConfig> {
   const res = await pool.query(
     `INSERT INTO caldav_configs (server_url, username, password, calendar_url, name, resource_type, color)
      VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -647,9 +745,9 @@ export async function createCalDAVConfig(fields: { server_url: string; username:
   return res.rows[0];
 }
 
-export async function updateCalDAVConfig(id: number, fields: { server_url?: string; username?: string; password?: string; calendar_url?: string; name?: string; resource_type?: string; color?: string }): Promise<any> {
+export async function updateCalDAVConfig(id: number, fields: { server_url?: string; username?: string; password?: string; calendar_url?: string; name?: string; resource_type?: string; color?: string }): Promise<CalDAVConfig | null> {
   const setClauses: string[] = [];
-  const values: any[] = [];
+  const values: unknown[] = [];
   let paramIdx = 1;
 
   if (fields.server_url !== undefined) { setClauses.push(`server_url = $${paramIdx++}`); values.push(fields.server_url); }
@@ -675,19 +773,19 @@ export async function deleteCalDAVConfig(id: number): Promise<void> {
 
 // --- Journal Data Access ---
 
-export async function getJournalPage(): Promise<any> {
+export async function getJournalPage(): Promise<Page | null> {
   const res = await pool.query("SELECT * FROM pages WHERE title = 'Journal'");
   return res.rows[0] || null;
 }
 
-export async function upsertJournalContent(pageId: number, content: any): Promise<void> {
+export async function upsertJournalContent(pageId: number, content: TipTapNode): Promise<void> {
   await pool.query(
     'UPDATE pages SET content = $1, updated_at = NOW() WHERE id = $2',
     [content, pageId]
   );
 }
 
-export async function createJournalPage(): Promise<any> {
+export async function createJournalPage(): Promise<Page> {
   const res = await pool.query(
     "INSERT INTO pages (title, content) VALUES ('Journal', $1) RETURNING *",
     [{ type: 'doc', content: [] }]
@@ -697,7 +795,13 @@ export async function createJournalPage(): Promise<any> {
 
 // --- Search ---
 
-export async function searchAll(query: string): Promise<any[]> {
+type SearchResult = {
+  id: number;
+  title: string;
+  type: 'page' | 'task' | 'tag';
+};
+
+export async function searchAll(query: string): Promise<SearchResult[]> {
   const searchTerm = `%${query}%`;
 
   const [pagesRes, tasksRes, tagsRes] = await Promise.all([
@@ -707,15 +811,15 @@ export async function searchAll(query: string): Promise<any[]> {
   ]);
 
   return [
-    ...tagsRes.rows.map((r: any) => ({ ...r, title: r.name })),
-    ...pagesRes.rows.map((r: any) => ({ ...r, title: r.title || 'Untitled Page' })),
-    ...tasksRes.rows.map((r: any) => ({ ...r, title: r.content })),
+    ...tagsRes.rows.map((r: { id: number; name: string; type: 'tag' }) => ({ ...r, title: r.name })),
+    ...pagesRes.rows.map((r: { id: number; title: string; type: 'page' }) => ({ ...r, title: r.title || 'Untitled Page' })),
+    ...tasksRes.rows.map((r: { id: number; content: string; type: 'task' }) => ({ ...r, title: r.content })),
   ];
 }
 
 // --- Folder Export ---
 
-export async function getFolderPages(folderId: number): Promise<any[]> {
+export async function getFolderPages(folderId: number): Promise<Array<{ id: number; title: string; content: unknown }>> {
   const res = await pool.query('SELECT id, title, content FROM pages WHERE folder_id = $1 ORDER BY title ASC', [folderId]);
   return res.rows;
 }

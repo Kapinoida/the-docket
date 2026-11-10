@@ -28,7 +28,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             const eventEnd = new Date(event.end_time);
             const duration = eventEnd.getTime() - eventStart.getTime();
 
-            const recur = (ICAL as any).Recur.fromString(event.rrule);
+            const recur = ICAL.Recur.fromString(event.rrule);
             const iterator = recur.iterator(ICAL.Time.fromJSDate(eventStart));
             
             let next: ICAL.Time;
@@ -61,7 +61,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     results.sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime());
 
     return res.status(200).json(results);
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error(error);
     return res.status(500).json({ error: 'Database error fetching events' });
   }

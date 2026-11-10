@@ -2,6 +2,12 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { getCalDAVClient } from '../../../lib/caldav';
 
+interface DiscoveredCalendar {
+  name: string;
+  url: string;
+  components: string[];
+}
+
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') {
     res.setHeader('Allow', ['POST']);
@@ -16,7 +22,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   try {
     // Use tsdav client primarily for Auth validation
-    const client = await getCalDAVClient({ server_url, username, password } as any);
+    const client = await getCalDAVClient({ server_url, username, password });
     await client.login();
     
     // Fallback: Raw PROPFIND to discover calendars that tsdav might miss (e.g. subscribed/Google calendars)
@@ -39,7 +45,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const uniquePaths = Array.from(new Set(possiblePaths));
     const auth = 'Basic ' + Buffer.from(username + ':' + password).toString('base64');
     
-    let allCalendars: any[] = [];
+    let allCalendars: DiscoveredCalendar[] = [];
     
     for (const url of uniquePaths) {
         try {
@@ -64,7 +70,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
                 const text = await res.text();
                 // Extract items using regex
                 const responseBlocks = text.split('<d:response>');
-                const found = responseBlocks.slice(1).map(block => {
+                const found: DiscoveredCalendar[] = responseBlocks.slice(1).map(block => {
                     const hrefMatch = block.match(/<d:href>([^<]+)<\/d:href>/);
                     const nameMatch = block.match(/<d:displayname>([^<]+)<\/d:displayname>/);
                     const isCalendar = block.includes('<c:calendar/>') || block.includes('calendar');
@@ -82,7 +88,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
                         };
                     }
                     return null;
-                }).filter(Boolean);
+                }).filter((item): item is DiscoveredCalendar => item !== null);
 
                 if (found.length > 0) {
                     allCalendars = found;
@@ -100,12 +106,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
          allCalendars = calendars.map(c => ({
              name: c.displayName || c.url,
              url: c.url,
-             components: c.components
+             components: c.components || []
          }));
     }
 
     return res.status(200).json(allCalendars);
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Failed to fetch calendars:', error);
     return res.status(500).json({ error: 'Failed to fetch calendars' });
   }

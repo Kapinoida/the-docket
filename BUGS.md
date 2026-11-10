@@ -330,3 +330,95 @@ The fog now provides subtle obscuring without creating a harsh glow.
 ### Related code
 
 - `src/components/focus/TimerControls.tsx` — controls semicircle (unchanged, correctly uses solid `bg-bg-secondary`)
+
+## BUG-024 — Recurring tasks due today don't appear in Today view
+
+**Status:** 🔍 Investigating
+**Reported:** 2026-11-09 (by Dave)
+**Area:** `src/components/v2/TodayView.tsx`
+
+### User-visible symptom
+
+A task that has both a `recurrence_rule` and a `due_date` for today does not appear in the Today view. Dave observes this with his recurring garbage/cleaning tasks — they're due today but the Today section shows fewer or no tasks than expected. The widget endpoint (`/api/widget/today`) *does* return these tasks correctly, confirming the DB query is fine and the issue is in the frontend filtering.
+
+### Investigation (Hermes, 2026-11-09)
+
+**Root cause: Timezone-naive string comparison in `getCalendarDateStr()`**
+
+The TodayView (lines 98-121) filters tasks into `todayTasks` and `overdueTasks` using a local function `getCalendarDateStr()`:
+
+```typescript
+const getCalendarDateStr = (dateVal: Date | string) => {
+    if (typeof dateVal === 'string') {
+        return dateVal.split('T')[0];  // ← BUG: string-splits the UTC date
+    }
+    const d = new Date(dateVal);
+    ...
+};
+```
+
+When `due_date` is a JSON string from the API (e.g., `"2026-11-10T00:00:00.000Z"`), it just takes the date part before `T` — which is the **UTC** date, not the local date.
+
+**How this manifests:**
+
+| Local (CST) | UTC stored | API returns | `split('T')[0]` | Today view sees |
+|---|---|---|---|---|
+| Nov 9, 6pm CST | `2026-11-10 00:00:00 UTC` | `"2026-11-10T00:00:00.000Z"` | `"2026-11-10"` | Tomorrow — **filtered out** |
+| Nov 9, noon CST | `2026-11-09 18:00:00 UTC` | `"2026-11-09T18:00:00.000Z"` | `"2026-11-09"` | Today ✓ |
+
+Any task with a `due_date` time of 6pm CST or later (i.e., midnight UTC or later) gets shifted to the next day by the string-split. Tasks that happen to have bare date-only storage (noon CST) work fine.
+
+**Live evidence — task 725 "Garbage & Recycling":**
+
+```
+DB:       due_date = 2026-11-09 18:00:00-06  (Nov 9, 6pm CST)
+UTC:      2026-11-10 00:00:00
+API JSON: "2026-11-10T00:00:00.000Z"
+Frontend: getCalendarDateStr("2026-11-10T00:00:00.000Z") → "2026-11-10"
+todayStr: "2026-11-09"
+Match:    "2026-11-10" !== "2026-11-09" → MISSING from Today ✓
+```
+
+Same issue affects the `overdueTasks` filter on line 114 — `dueStr < todayStr` also uses the shifted date, so this task doesn't appear in Overdue either. It's completely invisible in the Today view until the UTC date passes.
+
+**Why recurring tasks specifically?** Looking at the 6 recurring todo tasks in the DB, the garbage/cleaning tasks (ids 725, 734) have `due_date` at 18:00 CST (explicit evening time, likely from the task editor or the user setting a "when to do it" time), while date-only tasks store noon CST and are unaffected. The recurring chores tend to carry evening times, so they hit this bug disproportionately.
+
+**Secondary concern — recurring tasks don't auto-advance `due_date`:**
+
+Even after fixing the timezone comparison, a separate pattern exists: when a recurring task's `due_date` passes without completion, the `due_date` stays at its original value. The task only appears in Overdue, never in Today (even though the recurrence rule says it's due again). The `spawnNextRecurrence()` function (recurrence.ts:7) only runs when the current task is completed — there's no mechanism to roll the due_date forward for uncompleted recurring tasks. This is arguably by-design behavior, but exacerbates the visibility issue for recurring tasks that aren't completed on their due date.
+
+### Fix
+
+**Primary fix — Timezone-aware date comparison in `getCalendarDateStr()`:**
+
+In `TodayView.tsx`, change `getCalendarDateStr()` to never string-split the ISO string. Instead, always parse via `new Date()` and extract local date parts:
+
+```typescript
+const getCalendarDateStr = (dateVal: Date | string) => {
+    const d = new Date(dateVal);
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+};
+```
+
+This converts the UTC ISO string to a JS Date (which respects the server/browser local timezone), then extracts the local date fields. `new Date("2026-11-10T00:00:00.000Z")` in CST gives Nov 9 at 6pm → `d.getDate()` returns 9 → correct comparison.
+
+**Secondary fix (optional, design choice):**
+
+For recurring tasks where `due_date` has passed but `recurrence_rule` is still set, `getFocusTasks()` (db.ts:234) or `spawnNextRecurrence()` could be enhanced to auto-advance the `due_date` by iterating the recurrence rule forward until the due date is >= today, rather than waiting for task completion. This would make recurring tasks show in the correct time bucket without requiring completion first. However, this changes the completion-driven semantics of recurrence — discuss with Dave before implementing.
+
+### Affected files
+
+- `src/components/v2/TodayView.tsx` lines 98-107 (`getCalendarDateStr()`), and the `overdueTasks`/`todayTasks` filters on lines 111-121 that use it
+- **Not affected**: `/api/widget/today` endpoint — uses `due_date::date <= CURRENT_DATE` in SQL, which correctly respects the DB session timezone
+- **Not affected**: `getFocusTasks()` in `src/lib/db.ts` — does date comparison in JS with `new Date()`, which respects local timezone
+
+### Acceptance criteria
+
+- [ ] Task with `due_date` at 6pm CST today shows in Today section (not shifted to tomorrow)
+- [ ] Task with `due_date` at 6pm CST yesterday shows in Overdue section
+- [ ] Task with `due_date` at noon CST today still shows in Today section (regression check)
+- [ ] Widget endpoint `/api/widget/today` still returns correct results (not affected, but verify)
+- [ ] `npm test`, `npx tsc --noEmit`, `npm run build` clean
