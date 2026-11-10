@@ -333,7 +333,7 @@ The fog now provides subtle obscuring without creating a harsh glow.
 
 ## BUG-024 — Recurring tasks due today don't appear in Today view
 
-**Status:** 🔍 Investigating
+**Status:** ✅ Fixed
 **Reported:** 2026-11-09 (by Dave)
 **Area:** `src/components/v2/TodayView.tsx`
 
@@ -389,21 +389,15 @@ Even after fixing the timezone comparison, a separate pattern exists: when a rec
 
 ### Fix
 
-**Primary fix — Timezone-aware date comparison in `getCalendarDateStr()`:**
+**Primary fix — Timezone-aware date comparison in `getCalendarDateString()`:**
 
-In `TodayView.tsx`, change `getCalendarDateStr()` to never string-split the ISO string. Instead, always parse via `new Date()` and extract local date parts:
+Added `getCalendarDateString()` to `src/lib/dateUtils.ts`. It preserves bare calendar dates and parses timestamp values before extracting local date parts. Today, Dashboard, and Weekly Review now use this shared helper instead of string-splitting ISO timestamps:
 
 ```typescript
-const getCalendarDateStr = (dateVal: Date | string) => {
-    const d = new Date(dateVal);
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-};
+getCalendarDateString('2026-11-10T00:00:00.000Z');
 ```
 
-This converts the UTC ISO string to a JS Date (which respects the server/browser local timezone), then extracts the local date fields. `new Date("2026-11-10T00:00:00.000Z")` in CST gives Nov 9 at 6pm → `d.getDate()` returns 9 → correct comparison.
+This converts the UTC ISO string to a JS Date (which respects the server/browser local timezone), then extracts the local date fields. `new Date("2026-11-10T00:00:00.000Z")` in CST gives Nov 9 at 6pm → the helper returns `2026-11-09`, so the task appears in Today.
 
 **Secondary fix (optional, design choice):**
 
@@ -411,9 +405,14 @@ For recurring tasks where `due_date` has passed but `recurrence_rule` is still s
 
 ### Affected files
 
-- `src/components/v2/TodayView.tsx` lines 98-107 (`getCalendarDateStr()`), and the `overdueTasks`/`todayTasks` filters on lines 111-121 that use it
+- `src/lib/dateUtils.ts` (`getCalendarDateString()`)
+- `src/components/v2/TodayView.tsx`, `src/lib/dashboardPlanning.ts`, and `src/lib/weeklyReview.ts` date filters
 - **Not affected**: `/api/widget/today` endpoint — uses `due_date::date <= CURRENT_DATE` in SQL, which correctly respects the DB session timezone
 - **Not affected**: `getFocusTasks()` in `src/lib/db.ts` — does date comparison in JS with `new Date()`, which respects local timezone
+
+**Verification:** Added regression coverage for bare dates and UTC-midnight timestamps. The recurring task remains overdue until completion; this fix addresses the frontend visibility bug only.
+
+**Commit:** `7e9c0db` — fix: show UTC-boundary tasks on local day
 
 ### Acceptance criteria
 

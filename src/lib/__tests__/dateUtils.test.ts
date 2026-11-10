@@ -5,7 +5,20 @@
  * "2026-05-18T00:00:00.000Z" is 7pm May 17 in Chicago. This function must
  * detect date-only inputs and return local noon on the correct calendar day.
  */
-import { parseLocalDateNode } from '@/lib/dateUtils';
+import { getCalendarDateString, parseLocalDateNode } from '@/lib/dateUtils';
+
+describe('getCalendarDateString', () => {
+    it('preserves a bare calendar date', () => {
+        expect(getCalendarDateString('2026-11-09')).toBe('2026-11-09');
+    });
+
+    it('uses the local date for UTC-midnight timestamps', () => {
+        const input = '2026-11-10T00:00:00.000Z';
+        const local = new Date(input);
+        const expected = `${local.getFullYear()}-${String(local.getMonth() + 1).padStart(2, '0')}-${String(local.getDate()).padStart(2, '0')}`;
+        expect(getCalendarDateString(input)).toBe(expected);
+    });
+});
 
 describe('parseLocalDateNode', () => {
     // ── Null/undefined ────────────────────────────────────

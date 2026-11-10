@@ -45,3 +45,15 @@ export const parseLocalDateNode = (dateVal: string | Date | null | undefined): D
     }
     return dt;
 };
+
+/** Return the user's local calendar date, preserving bare YYYY-MM-DD values. */
+export const getCalendarDateString = (dateVal: string | Date): string => {
+    if (typeof dateVal === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateVal)) {
+        return dateVal;
+    }
+
+    const date = new Date(dateVal);
+    if (isNaN(date.getTime())) return '';
+
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+};

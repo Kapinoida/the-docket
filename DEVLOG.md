@@ -10,6 +10,15 @@ Use this format:
 
 ---
 
+## [2026-11-10] – Fix recurring tasks missing from Today view (BUG-024)
+- **What changed:** Added shared `getCalendarDateString()` date formatting that preserves bare calendar dates and converts timestamp values to the user's local calendar day. Today, Dashboard, and Weekly Review now use it instead of splitting ISO strings at `T`.
+- **Why:** Tasks due at evening local time can serialize as the following UTC date. Splitting the API timestamp caused them to disappear from Today and Overdue views until the UTC date changed.
+- **Affected areas:** `src/lib/dateUtils.ts`, `src/components/v2/TodayView.tsx`, `src/lib/dashboardPlanning.ts`, `src/lib/weeklyReview.ts`, date utility tests.
+- **Migration needed:** No.
+- **Testing:** Added regression coverage for bare dates and UTC-midnight timestamps.
+
+---
+
 ## [2026-11-09] – Unified capture UI component (Phase 3)
 - **What changed:** Created `src/components/v2/TaskCaptureInput.tsx` - a unified, reusable capture input component that consolidates all capture UI logic. The component handles natural-language date parsing, date preview display, calendar selection, form submission, and consistent styling. Refactored all 5 capture surfaces to use this unified component:
   - **InboxView**: Simple input with no date parsing (plain text capture)
@@ -1208,4 +1217,3 @@ All 5 capture surfaces (mobile /capture, sidebar quick add, calendar panel, inbo
 Phase 1 (Natural language dates) ✅
 Phase 2 (Unified service across all surfaces) ✅
 All capture surfaces now use unified service
-

@@ -1,6 +1,6 @@
 import { Task, CommitmentLevel } from '@/types';
 import { CalendarEvent, isTrulyAllDay } from '@/lib/calendar';
-import { parseLocalDateNode } from '@/lib/dateUtils';
+import { getCalendarDateString, parseLocalDateNode } from '@/lib/dateUtils';
 
 export interface DashboardCounts {
   overdue: number;
@@ -17,26 +17,15 @@ export interface DashboardCommitments {
   unassigned: Task[];
 }
 
-function getCalendarDateStr(dateVal: Date | string): string {
-  if (typeof dateVal === 'string') {
-    return dateVal.split('T')[0];
-  }
-  const d = new Date(dateVal);
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
 export function getActiveTasks(tasks: Task[]): Task[] {
   return tasks.filter(t => t.status !== 'done' && t.status !== 'cancelled' && t.status !== 'someday');
 }
 
 export function getOverdueTasks(tasks: Task[]): Task[] {
-  const todayStr = getCalendarDateStr(new Date());
+  const todayStr = getCalendarDateString(new Date());
   return getActiveTasks(tasks).filter(t => {
     if (!t.due_date) return false;
-    const dueStr = getCalendarDateStr(t.due_date);
+    const dueStr = getCalendarDateString(t.due_date);
     return dueStr < todayStr;
   });
 }
@@ -50,10 +39,10 @@ export function getUndatedTasks(tasks: Task[]): Task[] {
 }
 
 export function getTodayTasks(tasks: Task[]): Task[] {
-  const todayStr = getCalendarDateStr(new Date());
+  const todayStr = getCalendarDateString(new Date());
   return getActiveTasks(tasks).filter(t => {
     if (!t.due_date) return false;
-    const dueStr = getCalendarDateStr(t.due_date);
+    const dueStr = getCalendarDateString(t.due_date);
     return dueStr === todayStr;
   });
 }

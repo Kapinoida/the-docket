@@ -7,6 +7,10 @@ Statuses: `🔴 Not Started` | `🟡 In Progress` | `🟢 Complete` | `⛔ Block
 
 ## ✅ Recently Completed
 
+- [x] **Fix recurring tasks missing from Today view (BUG-024)** 🟢
+  Replaced timezone-naive ISO string splitting with shared local-calendar-date handling. Tasks stored at UTC midnight now appear on the correct local day in Today, Dashboard, and Weekly Review; bare date values remain unchanged. Added regression coverage for bare dates and UTC-midnight timestamps.
+  *Completed: 2026-11-10*
+
 - [x] **Unified capture service (Phase 1)** 🟢
   Created `src/lib/taskCapture.ts` with a unified `createTaskFromCapture()` service. Refactored three capture surfaces (mobile `/capture`, Sidebar Quick Add, calendar task panel) to use the shared service. Handles natural-language date parsing, API submission, error handling, and `taskCreated` event dispatch. Fixed edge case where `null` dueDate was being re-parsed. All 601 tests pass. No schema changes.
   *Completed: 2026-11-09*

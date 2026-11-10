@@ -1,20 +1,9 @@
 import { Task } from '@/types';
 import { CalendarEvent, isTrulyAllDay } from '@/lib/calendar';
-import { parseLocalDateNode } from '@/lib/dateUtils';
+import { getCalendarDateString, parseLocalDateNode } from '@/lib/dateUtils';
 
 const STALE_THRESHOLD_DAYS = 14;
 const LOOKAHEAD_DAYS = 14;
-
-function getCalendarDateStr(dateVal: Date | string): string {
-  if (typeof dateVal === 'string') {
-    return dateVal.split('T')[0];
-  }
-  const d = new Date(dateVal);
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
 
 function getActiveTasks(tasks: Task[]): Task[] {
   return tasks.filter(t => t.status !== 'done' && t.status !== 'cancelled' && t.status !== 'someday');
@@ -50,10 +39,10 @@ export function getStaleTasks(tasks: Task[]): Task[] {
 }
 
 export function getOverdueTasks(tasks: Task[]): Task[] {
-  const todayStr = getCalendarDateStr(new Date());
+  const todayStr = getCalendarDateString(new Date());
   return getActiveTasks(tasks).filter(t => {
     if (!t.due_date) return false;
-    const dueStr = getCalendarDateStr(t.due_date);
+    const dueStr = getCalendarDateString(t.due_date);
     return dueStr < todayStr;
   });
 }
@@ -152,7 +141,7 @@ export function groupLookaheadByDay(items: LookaheadItem[]): LookaheadDayGroup[]
   const groups = new Map<string, LookaheadDayGroup>();
 
   for (const item of items) {
-    const dateKey = getCalendarDateStr(item.date);
+    const dateKey = getCalendarDateString(item.date);
     if (!groups.has(dateKey)) {
       groups.set(dateKey, {
         dateKey,

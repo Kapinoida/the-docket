@@ -8,7 +8,7 @@ import { useSync } from '@/contexts/SyncContext';
 import { TaskItem } from './TaskItem';
 import { Clock, Calendar, Flag } from 'lucide-react';
 import DailyJournalEditor from './DailyJournalEditor';
-import { parseLocalDateNode } from '@/lib/dateUtils';
+import { getCalendarDateString, parseLocalDateNode } from '@/lib/dateUtils';
 import { TaskListSkeleton } from './Skeleton';
 import { PullToRefresh } from './PullToRefresh';
 import EventDetailModal from '../modals/EventDetailModal';
@@ -68,28 +68,17 @@ export default function TodayView() {
       }
   };
 
-  const getCalendarDateStr = (dateVal: Date | string) => {
-      if (typeof dateVal === 'string') {
-          return dateVal.split('T')[0];
-      }
-      const d = new Date(dateVal);
-      const year = d.getFullYear();
-      const month = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      return `${year}-${month}-${day}`;
-  };
-
-  const todayStr = getCalendarDateStr(new Date());
+  const todayStr = getCalendarDateString(new Date());
 
   const overdueTasks = tasks.filter(t => {
       if (!t.due_date || t.status === 'done' || t.status === 'someday') return false;
-      const dueStr = getCalendarDateStr(t.due_date);
+      const dueStr = getCalendarDateString(t.due_date);
       return dueStr < todayStr;
   });
 
   const todayTasks = tasks.filter(t => {
       if (!t.due_date || t.status === 'done' || t.status === 'someday') return false;
-      const dueStr = getCalendarDateStr(t.due_date);
+      const dueStr = getCalendarDateString(t.due_date);
       return dueStr === todayStr;
   });
 
