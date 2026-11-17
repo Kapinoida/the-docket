@@ -5,8 +5,6 @@ import Link from 'next/link';
 import { CheckCircle2, Inbox, Loader2, PencilLine, TriangleAlert } from 'lucide-react';
 import { AuthError } from '@/lib/api';
 import { createTaskFromCapture } from '@/lib/taskCapture';
-import { parseCaptureText } from '@/lib/captureParser';
-import CaptureDatePreview from './CaptureDatePreview';
 
 /**
  * Mobile-first quick capture surface.
@@ -15,6 +13,9 @@ import CaptureDatePreview from './CaptureDatePreview';
  * task (no page, no due date, no metadata) through the existing authenticated
  * `POST /api/v2/tasks` route, then the `taskCreated` event lets every other
  * view refresh.
+ *
+ * Enter submits the current content. Shift+Enter inserts a newline.
+ * Multiple lines are submitted as separate tasks, each parsed independently.
  */
 
 const MAX_LENGTH = 2000;
@@ -27,7 +28,6 @@ type CaptureStatus =
 
 export default function CaptureView() {
   const [value, setValue] = useState('');
-  const [parsedDate, setParsedDate] = useState<Date | null>(null);
   const [status, setStatus] = useState<CaptureStatus>({ kind: 'idle' });
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -42,10 +42,7 @@ export default function CaptureView() {
   }, [focusInput]);
 
   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const nextValue = e.target.value;
-    setValue(nextValue);
-    const parsed = parseCaptureText(nextValue);
-    setParsedDate(parsed.dueDate);
+    setValue(e.target.value);
     // A stale confirmation is confusing once the next thought starts typing.
     setStatus((prev) => (prev.kind === 'success' ? { kind: 'idle' } : prev));
   };
@@ -60,33 +57,61 @@ export default function CaptureView() {
 
     setStatus({ kind: 'submitting' });
 
-    try {
-      await createTaskFromCapture({
-        content,
-        dueDate: parsedDate,
-        source: 'capture',
-      });
-
-      setValue('');
-      setParsedDate(null);
-      setStatus({ kind: 'success', message: 'Captured to your Inbox.' });
+    // Split into non-empty lines. Each line becomes its own task.
+    const lines = content.split(/\n+/).filter((line) => line.trim());
+    if (lines.length === 0) {
+      setStatus({ kind: 'error', message: 'Type something first, then capture it.' });
       focusInput();
-    } catch (error) {
-      // `apiFetch` already signalled `auth:expired`; the app shell handles the
-      // redirect to /login. Keep the text either way so nothing is lost.
-      if (error instanceof AuthError) {
+      return;
+    }
+
+    // Submit each line independently. Date parsing happens per line.
+    const results = await Promise.allSettled(
+      lines.map((line) =>
+        createTaskFromCapture({ content: line.trim(), source: 'capture' })
+      )
+    );
+
+    const successes = results.filter((r) => r.status === 'fulfilled').length;
+    const failures = results.filter((r) => r.status === 'rejected');
+
+    if (failures.length > 0 && successes === 0) {
+      // All failed — preserve text so nothing is lost.
+      const firstFailure = failures[0].reason;
+      if (firstFailure instanceof AuthError) {
         setStatus({
           kind: 'error',
           message: 'Your session expired. Sign in again to keep capturing.',
         });
         return;
       }
-      console.error('Failed to capture task', error);
+      console.error('Failed to capture tasks', failures);
       setStatus({
         kind: 'error',
-        message: "Couldn't capture that — your text is still here. Check your connection and try again.",
+        message: `Couldn't capture that — your text is still here. Check your connection and try again.`,
       });
+      return;
     }
+
+    if (failures.length > 0) {
+      // Partial success — some lines captured, some failed.
+      console.error('Some captures failed', failures);
+      setStatus({
+        kind: 'error',
+        message: `${successes} captured, ${failures.length} failed. Try again for the rest.`,
+      });
+      // Keep the value so user can retry the failed lines.
+      return;
+    }
+
+    // All succeeded — clear and confirm.
+    setValue('');
+    const message =
+      successes === 1
+        ? 'Captured to your Inbox.'
+        : `${successes} tasks captured to your Inbox.`;
+    setStatus({ kind: 'success', message });
+    focusInput();
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -95,7 +120,9 @@ export default function CaptureView() {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+    // Enter submits (unless Shift is held, which inserts a newline).
+    // Cmd/Ctrl+Enter also submits (legacy shortcut, same as Enter).
+    if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       void submitCapture();
     }
@@ -128,14 +155,13 @@ export default function CaptureView() {
           rows={4}
           maxLength={MAX_LENGTH}
           autoFocus
-          placeholder="What's on your mind?"
+          placeholder="What's on your mind? (one line per task)"
           aria-describedby="capture-help"
           className="w-full resize-y rounded-2xl border border-border-default bg-bg-primary p-4 text-lg text-text-primary shadow-sm outline-none transition-colors placeholder:text-text-muted focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
         />
         <p id="capture-help" className="mt-2 text-xs text-text-muted">
-          Tap the microphone on the keyboard to dictate. Dates are detected, but your wording is kept intact.
+          Enter creates a task. Shift+Enter adds a line break. Dates are parsed per line.
         </p>
-        <CaptureDatePreview date={parsedDate} onChange={setParsedDate} />
 
         <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center">
           <button

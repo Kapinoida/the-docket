@@ -2,8 +2,11 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import CaptureView from '../v2/CaptureView';
 
 /**
- * Mobile capture page — a single text field that turns raw text into a plain
- * Inbox task through the existing authenticated `POST /api/v2/tasks` route.
+ * Mobile capture page — a single text field that turns raw text into plain
+ * Inbox tasks through the existing authenticated `POST /api/v2/tasks` route.
+ *
+ * Enter submits. Shift+Enter inserts a newline. Multiple lines create
+ * multiple tasks, each with independent date parsing.
  */
 
 function mockResponse(status: number, body: unknown) {
@@ -135,13 +138,13 @@ describe('CaptureView', () => {
     expect(JSON.parse((init as RequestInit).body as string)).toEqual({ content: 'Buy milk' });
   });
 
-  it('previews and submits a parsed date while preserving the original wording', async () => {
+  it('parses dates at submit time while preserving the original wording', async () => {
     render(<CaptureView />);
 
     fireEvent.change(getTextarea(), { target: { value: 'Call the dentist tomorrow' } });
 
-    expect(screen.getByText(/Due:/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /remove parsed date/i })).toBeInTheDocument();
+    // No live date preview anymore — parsing happens at submit.
+    expect(screen.queryByText(/Due:/i)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /^capture$/i }));
 
@@ -150,17 +153,6 @@ describe('CaptureView', () => {
     const body = JSON.parse((init as RequestInit).body as string);
     expect(body.content).toBe('Call the dentist tomorrow');
     expect(body.dueDate).toEqual(expect.any(String));
-  });
-
-  it('allows the interpreted date to be removed before capture', async () => {
-    render(<CaptureView />);
-    fireEvent.change(getTextarea(), { target: { value: 'Call the dentist tomorrow' } });
-    fireEvent.click(screen.getByRole('button', { name: /remove parsed date/i }));
-    fireEvent.click(screen.getByRole('button', { name: /^capture$/i }));
-
-    await waitFor(() => expect(screen.getByRole('status')).toBeInTheDocument());
-    const [, init] = fetchMock.mock.calls[0];
-    expect(JSON.parse((init as RequestInit).body as string)).toEqual({ content: 'Call the dentist tomorrow' });
   });
 
   it('keeps the text and shows an actionable error when the API fails', async () => {
@@ -258,5 +250,160 @@ describe('CaptureView', () => {
     await waitFor(() => {
       expect(screen.getByRole('status')).toBeInTheDocument();
     });
+  });
+
+  // --- New multi-line behavior tests ---
+
+  it('submits on plain Enter without inserting a newline', async () => {
+    render(<CaptureView />);
+
+    fireEvent.change(getTextarea(), { target: { value: 'Call the dentist' } });
+    fireEvent.keyDown(getTextarea(), { key: 'Enter' });
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toBeInTheDocument();
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(getTextarea().value).toBe('');
+  });
+
+  it('inserts a newline on Shift+Enter instead of submitting', async () => {
+    render(<CaptureView />);
+
+    fireEvent.change(getTextarea(), { target: { value: 'Line one' } });
+    fireEvent.keyDown(getTextarea(), { key: 'Enter', shiftKey: true });
+
+    // Should not submit
+    expect(fetchMock).not.toHaveBeenCalled();
+    // The textarea should still have focus and the value should not be cleared
+    expect(getTextarea()).toHaveFocus();
+  });
+
+  it('creates one task per non-blank line when submitting multiple lines', async () => {
+    const task1 = { ...CREATED_TASK, id: 1, content: 'Buy milk' };
+    const task2 = { ...CREATED_TASK, id: 2, content: 'Call dentist' };
+    const task3 = { ...CREATED_TASK, id: 3, content: 'Send report' };
+
+    let callCount = 0;
+    fetchMock = jest.fn(async () => {
+      callCount++;
+      if (callCount === 1) return mockResponse(201, task1);
+      if (callCount === 2) return mockResponse(201, task2);
+      return mockResponse(201, task3);
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    render(<CaptureView />);
+
+    fireEvent.change(getTextarea(), { target: { value: 'Buy milk\nCall dentist\nSend report' } });
+    fireEvent.click(screen.getByRole('button', { name: /^capture$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(/3 tasks captured/i);
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string)).toEqual({ content: 'Buy milk' });
+    expect(JSON.parse((fetchMock.mock.calls[1][1] as RequestInit).body as string)).toEqual({ content: 'Call dentist' });
+    expect(JSON.parse((fetchMock.mock.calls[2][1] as RequestInit).body as string)).toEqual({ content: 'Send report' });
+  });
+
+  it('ignores blank lines and extra whitespace between lines', async () => {
+    const task1 = { ...CREATED_TASK, id: 1, content: 'First' };
+    const task2 = { ...CREATED_TASK, id: 2, content: 'Second' };
+
+    let callCount = 0;
+    fetchMock = jest.fn(async () => {
+      callCount++;
+      return callCount === 1 ? mockResponse(201, task1) : mockResponse(201, task2);
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    render(<CaptureView />);
+
+    fireEvent.change(getTextarea(), { target: { value: 'First\n\n\n  \n\nSecond' } });
+    fireEvent.click(screen.getByRole('button', { name: /^capture$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(/2 tasks captured/i);
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('parses dates independently for each line', async () => {
+    const task1 = { ...CREATED_TASK, id: 1, content: 'Call dentist tomorrow' };
+    const task2 = { ...CREATED_TASK, id: 2, content: 'Buy milk' };
+
+    let callCount = 0;
+    fetchMock = jest.fn(async () => {
+      callCount++;
+      return callCount === 1 ? mockResponse(201, task1) : mockResponse(201, task2);
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    render(<CaptureView />);
+
+    fireEvent.change(getTextarea(), { target: { value: 'Call dentist tomorrow\nBuy milk' } });
+    fireEvent.click(screen.getByRole('button', { name: /^capture$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(/2 tasks captured/i);
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const body1 = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string);
+    const body2 = JSON.parse((fetchMock.mock.calls[1][1] as RequestInit).body as string);
+    expect(body1.content).toBe('Call dentist tomorrow');
+    expect(body1.dueDate).toEqual(expect.any(String)); // "tomorrow" parsed
+    expect(body2.content).toBe('Buy milk');
+    expect(body2.dueDate).toBeUndefined(); // no date
+  });
+
+  it('shows singular confirmation for a single task', async () => {
+    render(<CaptureView />);
+
+    fireEvent.change(getTextarea(), { target: { value: 'Call the dentist' } });
+    fireEvent.click(screen.getByRole('button', { name: /^capture$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(/captured to your inbox/i);
+    });
+
+    expect(screen.getByRole('status')).not.toHaveTextContent(/\d+ tasks/);
+  });
+
+  it('does not parse dates while typing', async () => {
+    render(<CaptureView />);
+
+    fireEvent.change(getTextarea(), { target: { value: 'Call the dentist tomorrow' } });
+
+    // No date preview while typing
+    expect(screen.queryByText(/Due:/i)).not.toBeInTheDocument();
+    // Only one fetch call at submit time
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('preserves text when some lines fail', async () => {
+    const task1 = { ...CREATED_TASK, id: 1, content: 'First' };
+    fetchMock = jest.fn(async () => {
+      if (fetchMock.mock.calls.length === 1) return mockResponse(201, task1);
+      return mockResponse(500, { error: 'Server error' });
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    render(<CaptureView />);
+
+    fireEvent.change(getTextarea(), { target: { value: 'First\nSecond' } });
+    fireEvent.click(screen.getByRole('button', { name: /^capture$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(/1 captured.*1 failed/i);
+    });
+
+    // Text is preserved so user can retry
+    expect(getTextarea().value).toBe('First\nSecond');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

@@ -7,6 +7,10 @@ Statuses: `🔴 Not Started` | `🟡 In Progress` | `🟢 Complete` | `⛔ Block
 
 ## ✅ Recently Completed
 
+- [x] **Fix slow capture page entry (BUG-025)** 🟢
+  Refactored `/capture` to make quick task entry faster. Enter now submits (Shift+Enter for newlines). Multi-line input creates multiple tasks (one per non-empty line) with independent date parsing per line. Removed live date parsing during typing to eliminate lag and false positives. Added 8 new tests for multi-line behavior and keyboard shortcuts.
+  *Completed: 2026-11-17*
+
 - [x] **Fix recurring tasks missing from Today view (BUG-024)** 🟢
   Replaced timezone-naive ISO string splitting with shared local-calendar-date handling. Tasks stored at UTC midnight now appear on the correct local day in Today, Dashboard, and Weekly Review; bare date values remain unchanged. Added regression coverage for bare dates and UTC-midnight timestamps.
   *Completed: 2026-11-10*

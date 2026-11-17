@@ -10,6 +10,15 @@ Use this format:
 
 ---
 
+## [2026-11-17] – Fix BUG-025: Multi-line capture with Enter-to-submit
+- **What changed:** Refactored `/capture` to make quick task entry faster. Enter now submits (instead of inserting a newline), Shift+Enter inserts a newline. Removed live date parsing during typing—dates are now parsed at submit time. Multi-line input creates multiple tasks (one per non-empty line). Each line gets independent date parsing. Success message shows task count ("3 tasks captured"). Removed the `CaptureDatePreview` component from the capture page since live parsing is gone. Added 8 new tests for multi-line behavior, keyboard shortcuts, and error handling.
+- **Why:** The capture page required clicking the Capture button or using Cmd+Enter to submit, which added friction for quick brain dumps. Date parsing on every keystroke caused lag and false positives. Users want to type a thought and hit Enter—no extra actions.
+- **Affected areas:** `src/components/v2/CaptureView.tsx`, `src/components/__tests__/CaptureView.test.tsx`.
+- **Migration needed:** No.
+- **Testing:** 727 tests pass (8 new for CaptureView). TypeScript clean. ESLint clean. Production build successful.
+
+---
+
 ## [2026-11-17] – Hermes API integration (Phase 0)
 - **What changed:** Completed Hermes-Docket integration Phase 0. Added middleware bypass for `/api/hermes/*` routes with `HERMES_API_KEY` header authentication. Implemented four API endpoints: `POST /api/hermes/tasks` (atomic task creation with page linking), `PUT /api/hermes/tasks/[id]` (task updates with page reassignment), `GET /api/hermes/inbox` (returns unprocessed tasks needing attention), `GET /api/hermes/pages` (returns all pages with task context). Created `src/lib/hermesAuth.ts` for authentication helpers and `src/lib/tiptapNodes.ts` for TipTap document manipulation. Added comprehensive test coverage (19 new tests). All 720 tests pass.
 - **Why:** Hermes needs to work alongside the Docket as a local service without JWT login ceremony. These endpoints let Hermes create tasks, process inbox items, and manage task metadata atomically.

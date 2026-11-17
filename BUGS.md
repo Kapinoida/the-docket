@@ -424,7 +424,7 @@ For recurring tasks where `due_date` has passed but `recurrence_rule` is still s
 
 ## BUG-025 — Capture page is too slow for quick task entry
 
-**Status:** 🔍 Investigating
+**Status:** ✅ Fixed
 **Reported:** 2026-11-09 (by Dave)
 **Area:** `src/components/v2/CaptureView.tsx`
 
@@ -434,79 +434,31 @@ The capture page uses a multi-line textarea where Enter adds a newline. To submi
 
 Also: date parsing runs on every keystroke in `handleChange`, which is unnecessary and can feel laggy or produce misleading date previews while mid-word.
 
-### Investigation (Hermes, 2026-11-09)
+### Implementation
 
-**Issue 1 — Input method:**
+Implemented Dave's preferred multi-line capture approach:
 
-`CaptureView.tsx:122-134` uses `<textarea>` with `rows={4}`. Submit is triggered by:
-- Clicking the "Capture" button (line 141-152)
-- `Cmd+Enter` / `Ctrl+Enter` (line 97-102)
+1. **Enter submits, Shift+Enter for newlines**: Changed keyboard handler so plain Enter triggers submission (no mouse or key chord needed). Shift+Enter inserts a newline for multi-line content. Cmd/Ctrl+Enter still works as a legacy shortcut.
 
-Plain Enter inserts a newline. This is good for multi-thought dumps but bad for speed — the quickest path to capture requires an extra key chord or a mouse tap.
+2. **Multi-line batch capture**: When submitting, the text is split on newlines (`/\n+/`), blank lines are filtered out, and each non-empty line becomes a separate task. This turns rapid line-by-line typing into batch task creation.
 
-Options:
-- **Single-line `<input>`**: Enter submits immediately. Fastest for one thought at a time. No multi-line support.
-- **Multi-line textarea with Enter-as-submit**: Each Enter creates a separate task from the current line. You can keep typing and tapping Enter for a rapid brain dump. Newlines are task separators, not line breaks.
-- **Current behavior**: Textarea with `Cmd+Enter` submit. Keeps multi-line but requires an extra action.
+3. **Per-line date parsing**: Removed live date parsing from `handleChange`. Date parsing now happens at submit time, independently for each line. This eliminates lag during typing and prevents false positives mid-word.
 
-**Issue 2 — Date parsing timing:**
+4. **Improved feedback**: Success message now shows task count ("3 tasks captured" for multiple, "Captured to your Inbox" for single). Partial failures preserve the text so users can retry.
 
-`CaptureView.tsx:44-51` calls `parseCaptureText(nextValue)` on every keystroke. This runs the regex-based date parser as the user types, which:
-- Can produce false positives mid-word (e.g., typing "tomorrow" shows a date preview before you're done)
-- Adds unnecessary computation on every keystroke
-- The parsed date is only meaningful at submit time
-
-Better: parse on submit only, or debounce the live preview.
-
-**Issue 3 — Multi-task submit:**
-
-If keeping the textarea, a natural enhancement: split on blank lines and create one task per block. This turns "brain dump mode" into a rapid batch capture without changing the UI.
-
-### Options (discuss with Dave before implementing)
-
-| Option | Input type | Enter behavior | Multi-task | Date parsing |
-|---|---|---|---|---|
-| A | `<input>` (single line) | Submit immediately | ❌ No | On submit only |
-| B | `<textarea>` | Submit immediately (no newlines) | ❌ No | On submit only |
-| C | `<textarea>` | Submit current line as task, clear it, keep focus for next | ✅ One per line | On submit only |
-| D | `<textarea>` | Insert newline (current), submit on blank-line or Cmd+Enter | ✅ Split on blank lines | Debounced live |
-
-### Dave's preferred approach
-
-Keep the textarea, but on submit (Capture button or `Cmd+Enter`):
-
-1. Split the value on newlines
-2. Skip blank lines (handles double-enter)
-3. For each non-blank line: parse dates, create an Inbox task
-4. Show a success message like "3 tasks captured"
-5. Clear the textarea
-
-This means:
-- **Brain dump is fast**: type multiple thoughts, hit Capture once, done
-- **No accidental empty tasks**: blank lines are filtered
-- **Date parsing per line**: "tomorrow" on one line doesn't affect the next
-- **No worry about double-enter**: extra blank lines just get skipped, the visible count tells you how many landed
-
-### Fix (Dave's preferred approach — multi-line, split on submit)
-
-1. Keep `<textarea>` as-is
-2. In `submitCapture`: split `value.trim()` on `/\n+/`, filter out empty strings
-3. For each line, run `parseCaptureText()` independently
-4. Call `createTaskFromCapture()` per line (batch with `Promise.all`)
-5. Return combined success: "N tasks captured"
-6. Move date parsing out of `handleChange` — only parse on submit
-7. Remove `CaptureDatePreview` live display (or repurpose as per-line preview on submit)
+5. **Removed live date preview**: The `CaptureDatePreview` component is no longer used on the capture page since dates are parsed at submit time, not during typing.
 
 ### Affected files
 
-- `src/components/v2/CaptureView.tsx` — input type, submit handler, date parsing timing
-- `src/components/v2/CaptureDatePreview.tsx` — may need updates depending on option chosen
-- `src/lib/captureParser.ts` — no changes needed (just called at different time)
+- `src/components/v2/CaptureView.tsx` — updated submit handler, keyboard behavior, removed live date parsing
+- `src/components/__tests__/CaptureView.test.tsx` — added 8 new tests for multi-line behavior, Enter/Shift+Enter, per-line parsing
 
 ### Acceptance criteria
 
-- [ ] Capturing a single thought requires: focus → type → Enter — no mouse or key chord
-- [ ] (If multi-line option) Creating several tasks is: type → Enter → type → Enter → type → Enter
-- [ ] No date parsing runs during typing — only on submit
-- [ ] Captured tasks arrive in Inbox correctly with parsed dates
-- [ ] `npm test`, `npx tsc --noEmit`, `npm run build` clean
+- [x] Capturing a single thought requires: focus → type → Enter — no mouse or key chord
+- [x] Creating several tasks is: type line → Enter → type line → Enter → type line → Enter
+- [x] No date parsing runs during typing — only on submit
+- [x] Captured tasks arrive in Inbox correctly with parsed dates
+- [x] `npm test`, `npx tsc --noEmit`, `npm run build` clean
+
+**Commit:** `fix: multi-line capture with Enter-to-submit`
