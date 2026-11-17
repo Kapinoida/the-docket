@@ -43,7 +43,18 @@ Read `.hermes/OPENCODE-HANDOFF.md` for the collaboration workflow. Hermes invest
 - `src/lib/calendar.ts` — Shared calendar utilities, color system, event rendering
 - `src/lib/db.ts` — All data access functions, used by API routes
 - `src/lib/pushTrigger.ts` — Pure helpers for the server-to-server push trigger credential
+- `src/lib/hermesAuth.ts` — Pure helpers for the Hermes server-to-server API credential
+- `src/lib/tiptapNodes.ts` — Pure helpers for manipulating TipTap JSON documents (v2Task nodes)
 - `src/types/index.ts` — Canonical type definitions (snake_case matching DB)
+
+## Hermes API (Server-to-Server)
+
+- `/api/hermes/tasks` (POST) — Create a task with optional page linking in one atomic transaction. Accepts `content`, `due_date`, `recurrence_rule`, `page_id`, `commitment_level`, `next_action`, `end_time`. Returns the created task.
+- `/api/hermes/tasks/[id]` (PUT) — Update task metadata (page reassignment, status, commitment level, etc.). Handles page_items and v2Task node updates atomically.
+- `/api/hermes/inbox` (GET) — Returns todo tasks that need processing: no page assignment AND (no due_date OR no commitment_level). Optional `since` and `limit` query params.
+- `/api/hermes/pages` (GET) — Returns all pages with task counts and task details for project context.
+- Authentication: `X-Hermes-Api-Key` header with `HERMES_API_KEY` env var. Middleware bypass for `/api/hermes/*` routes. Defense-in-depth: routes also validate the key.
+- Hermes runs on the same host (Ambrosia) as The Docket. These endpoints let Hermes work alongside the Docket without JWT login ceremony.
 
 ## Push Notifications
 

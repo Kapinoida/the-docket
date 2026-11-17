@@ -421,3 +421,92 @@ For recurring tasks where `due_date` has passed but `recurrence_rule` is still s
 - [ ] Task with `due_date` at noon CST today still shows in Today section (regression check)
 - [ ] Widget endpoint `/api/widget/today` still returns correct results (not affected, but verify)
 - [ ] `npm test`, `npx tsc --noEmit`, `npm run build` clean
+
+## BUG-025 — Capture page is too slow for quick task entry
+
+**Status:** 🔍 Investigating
+**Reported:** 2026-11-09 (by Dave)
+**Area:** `src/components/v2/CaptureView.tsx`
+
+### User-visible symptom
+
+The capture page uses a multi-line textarea where Enter adds a newline. To submit you have to move your hand to click "Capture" or use `Cmd+Enter`. For quick brain-dump capture this is two actions too many — you want to type the thought and be done. The textarea also grows tall on mobile and takes up screen space.
+
+Also: date parsing runs on every keystroke in `handleChange`, which is unnecessary and can feel laggy or produce misleading date previews while mid-word.
+
+### Investigation (Hermes, 2026-11-09)
+
+**Issue 1 — Input method:**
+
+`CaptureView.tsx:122-134` uses `<textarea>` with `rows={4}`. Submit is triggered by:
+- Clicking the "Capture" button (line 141-152)
+- `Cmd+Enter` / `Ctrl+Enter` (line 97-102)
+
+Plain Enter inserts a newline. This is good for multi-thought dumps but bad for speed — the quickest path to capture requires an extra key chord or a mouse tap.
+
+Options:
+- **Single-line `<input>`**: Enter submits immediately. Fastest for one thought at a time. No multi-line support.
+- **Multi-line textarea with Enter-as-submit**: Each Enter creates a separate task from the current line. You can keep typing and tapping Enter for a rapid brain dump. Newlines are task separators, not line breaks.
+- **Current behavior**: Textarea with `Cmd+Enter` submit. Keeps multi-line but requires an extra action.
+
+**Issue 2 — Date parsing timing:**
+
+`CaptureView.tsx:44-51` calls `parseCaptureText(nextValue)` on every keystroke. This runs the regex-based date parser as the user types, which:
+- Can produce false positives mid-word (e.g., typing "tomorrow" shows a date preview before you're done)
+- Adds unnecessary computation on every keystroke
+- The parsed date is only meaningful at submit time
+
+Better: parse on submit only, or debounce the live preview.
+
+**Issue 3 — Multi-task submit:**
+
+If keeping the textarea, a natural enhancement: split on blank lines and create one task per block. This turns "brain dump mode" into a rapid batch capture without changing the UI.
+
+### Options (discuss with Dave before implementing)
+
+| Option | Input type | Enter behavior | Multi-task | Date parsing |
+|---|---|---|---|---|
+| A | `<input>` (single line) | Submit immediately | ❌ No | On submit only |
+| B | `<textarea>` | Submit immediately (no newlines) | ❌ No | On submit only |
+| C | `<textarea>` | Submit current line as task, clear it, keep focus for next | ✅ One per line | On submit only |
+| D | `<textarea>` | Insert newline (current), submit on blank-line or Cmd+Enter | ✅ Split on blank lines | Debounced live |
+
+### Dave's preferred approach
+
+Keep the textarea, but on submit (Capture button or `Cmd+Enter`):
+
+1. Split the value on newlines
+2. Skip blank lines (handles double-enter)
+3. For each non-blank line: parse dates, create an Inbox task
+4. Show a success message like "3 tasks captured"
+5. Clear the textarea
+
+This means:
+- **Brain dump is fast**: type multiple thoughts, hit Capture once, done
+- **No accidental empty tasks**: blank lines are filtered
+- **Date parsing per line**: "tomorrow" on one line doesn't affect the next
+- **No worry about double-enter**: extra blank lines just get skipped, the visible count tells you how many landed
+
+### Fix (Dave's preferred approach — multi-line, split on submit)
+
+1. Keep `<textarea>` as-is
+2. In `submitCapture`: split `value.trim()` on `/\n+/`, filter out empty strings
+3. For each line, run `parseCaptureText()` independently
+4. Call `createTaskFromCapture()` per line (batch with `Promise.all`)
+5. Return combined success: "N tasks captured"
+6. Move date parsing out of `handleChange` — only parse on submit
+7. Remove `CaptureDatePreview` live display (or repurpose as per-line preview on submit)
+
+### Affected files
+
+- `src/components/v2/CaptureView.tsx` — input type, submit handler, date parsing timing
+- `src/components/v2/CaptureDatePreview.tsx` — may need updates depending on option chosen
+- `src/lib/captureParser.ts` — no changes needed (just called at different time)
+
+### Acceptance criteria
+
+- [ ] Capturing a single thought requires: focus → type → Enter — no mouse or key chord
+- [ ] (If multi-line option) Creating several tasks is: type → Enter → type → Enter → type → Enter
+- [ ] No date parsing runs during typing — only on submit
+- [ ] Captured tasks arrive in Inbox correctly with parsed dates
+- [ ] `npm test`, `npx tsc --noEmit`, `npm run build` clean

@@ -724,3 +724,275 @@ export async function getFolderName(folderId: number): Promise<string | null> {
   const res = await pool.query('SELECT name FROM folders WHERE id = $1', [folderId]);
   return res.rows[0]?.name || null;
 }
+
+// --- Hermes API Functions ---
+
+export interface HermesInboxTask {
+  id: number;
+  content: string;
+  due_date: string | null;
+  commitment_level: string | null;
+  created_at: string;
+  next_action: string | null;
+}
+
+export async function getHermesInbox(): Promise<HermesInboxTask[]> {
+  const query = `
+    SELECT id, content, due_date, commitment_level, created_at, next_action
+    FROM tasks
+    WHERE status = 'todo'
+      AND content != ''
+      AND NOT EXISTS (SELECT 1 FROM page_items WHERE child_task_id = tasks.id)
+      AND (due_date IS NULL OR commitment_level IS NULL)
+    ORDER BY created_at DESC
+  `;
+  const res = await pool.query(query);
+  return res.rows;
+}
+
+export interface HermesPageTask {
+  id: number;
+  content: string;
+  status: string;
+  due_date: string | null;
+  commitment_level: string | null;
+}
+
+export interface HermesPage {
+  id: number;
+  title: string;
+  folder_id: number | null;
+  task_count: number;
+  tasks: HermesPageTask[];
+}
+
+export async function getPagesWithTasks(): Promise<HermesPage[]> {
+  // Get all pages with their task counts and task details
+  const query = `
+    SELECT 
+      p.id,
+      p.title,
+      p.folder_id,
+      COUNT(pi.child_task_id) as task_count,
+      array_agg(
+        json_build_object(
+          'id', t.id,
+          'content', t.content,
+          'status', t.status,
+          'due_date', t.due_date,
+          'commitment_level', t.commitment_level
+        ) ORDER BY t.created_at DESC
+      ) FILTER (WHERE t.id IS NOT NULL) as tasks
+    FROM pages p
+    LEFT JOIN page_items pi ON p.id = pi.page_id AND pi.child_task_id IS NOT NULL
+    LEFT JOIN tasks t ON pi.child_task_id = t.id
+    GROUP BY p.id, p.title, p.folder_id
+    ORDER BY p.title ASC
+  `;
+  const res = await pool.query(query);
+  return res.rows;
+}
+
+export interface CreateHermesTaskInput {
+  content: string;
+  due_date?: string | null;
+  recurrence_rule?: any;
+  page_id?: number | null;
+  commitment_level?: string | null;
+  next_action?: string | null;
+  end_time?: string | null;
+}
+
+export async function createHermesTask(input: CreateHermesTaskInput): Promise<Task> {
+  const { content, due_date, recurrence_rule, page_id, commitment_level, next_action, end_time } = input;
+  
+  // Use a transaction to ensure atomicity
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    
+    // Create the task
+    const taskQuery = `
+      INSERT INTO tasks (content, due_date, recurrence_rule, commitment_level, next_action, end_time, status)
+      VALUES ($1, $2, $3, $4, $5, $6, 'todo')
+      RETURNING *
+    `;
+    const taskRes = await client.query(taskQuery, [
+      content,
+      due_date || null,
+      recurrence_rule || null,
+      commitment_level || null,
+      next_action || null,
+      end_time || null,
+    ]);
+    const task = taskRes.rows[0];
+    
+    // If page_id is provided, link the task to the page
+    if (page_id) {
+      // Insert into page_items
+      await client.query(
+        'INSERT INTO page_items (page_id, child_task_id) VALUES ($1, $2)',
+        [page_id, task.id]
+      );
+      
+      // Update the page's TipTap content to include the v2Task node
+      const pageRes = await client.query('SELECT content FROM pages WHERE id = $1', [page_id]);
+      let pageContent = pageRes.rows[0]?.content || { type: 'doc', content: [] };
+      
+      // Ensure it's an object
+      if (typeof pageContent === 'string') {
+        pageContent = JSON.parse(pageContent);
+      }
+      
+      // Import the tiptap helper
+      const { appendTaskNode } = await import('./tiptapNodes');
+      
+      // Append the task node
+      pageContent = appendTaskNode(pageContent, task.id, page_id, task.content, 'todo');
+      
+      // Update the page
+      await client.query(
+        'UPDATE pages SET content = $1, updated_at = NOW() WHERE id = $2',
+        [JSON.stringify(pageContent), page_id]
+      );
+    }
+    
+    await client.query('COMMIT');
+    return task;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export interface UpdateHermesTaskInput {
+  content?: string;
+  due_date?: string | null;
+  commitment_level?: string | null;
+  next_action?: string | null;
+  status?: string;
+  page_id?: number | null;
+}
+
+export async function updateHermesTask(
+  taskId: number,
+  updates: UpdateHermesTaskInput
+): Promise<Task | null> {
+  const { content, due_date, commitment_level, next_action, status, page_id } = updates;
+  
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    
+    // Get current task to check for page changes
+    const currentTaskRes = await client.query(
+      `SELECT t.*, pi.page_id as current_page_id 
+       FROM tasks t 
+       LEFT JOIN page_items pi ON t.id = pi.child_task_id 
+       WHERE t.id = $1`,
+      [taskId]
+    );
+    
+    if (currentTaskRes.rows.length === 0) {
+      await client.query('COMMIT');
+      return null;
+    }
+    
+    const currentTask = currentTaskRes.rows[0];
+    const currentPageId = currentTask.current_page_id;
+    
+    // Build update query
+    const updateFields: string[] = [];
+    const updateValues: any[] = [];
+    let paramIdx = 1;
+    
+    if (content !== undefined) {
+      updateFields.push(`content = $${paramIdx++}`);
+      updateValues.push(content);
+    }
+    if (due_date !== undefined) {
+      updateFields.push(`due_date = $${paramIdx++}`);
+      updateValues.push(due_date);
+    }
+    if (commitment_level !== undefined) {
+      updateFields.push(`commitment_level = $${paramIdx++}`);
+      updateValues.push(commitment_level);
+    }
+    if (next_action !== undefined) {
+      updateFields.push(`next_action = $${paramIdx++}`);
+      updateValues.push(next_action);
+    }
+    if (status !== undefined) {
+      updateFields.push(`status = $${paramIdx++}`);
+      updateValues.push(status);
+    }
+    
+    if (updateFields.length > 0) {
+      updateFields.push(`updated_at = NOW()`);
+      updateValues.push(taskId);
+      
+      const query = `UPDATE tasks SET ${updateFields.join(', ')} WHERE id = $${paramIdx} RETURNING *`;
+      await client.query(query, updateValues);
+    }
+    
+    // Handle page_id changes
+    if (page_id !== undefined) {
+      const { appendTaskNode, removeTaskNode } = await import('./tiptapNodes');
+      
+      // Remove from old page if exists
+      if (currentPageId) {
+        await client.query('DELETE FROM page_items WHERE child_task_id = $1', [taskId]);
+        
+        // Remove v2Task node from old page
+        const oldPageRes = await client.query('SELECT content FROM pages WHERE id = $1', [currentPageId]);
+        let oldContent = oldPageRes.rows[0]?.content || { type: 'doc', content: [] };
+        if (typeof oldContent === 'string') {
+          oldContent = JSON.parse(oldContent);
+        }
+        oldContent = removeTaskNode(oldContent, taskId);
+        await client.query(
+          'UPDATE pages SET content = $1, updated_at = NOW() WHERE id = $2',
+          [JSON.stringify(oldContent), currentPageId]
+        );
+      }
+      
+      // Add to new page if provided
+      if (page_id !== null) {
+        await client.query(
+          'INSERT INTO page_items (page_id, child_task_id) VALUES ($1, $2)',
+          [page_id, taskId]
+        );
+        
+        // Add v2Task node to new page
+        const newPageRes = await client.query('SELECT content FROM pages WHERE id = $1', [page_id]);
+        let newContent = newPageRes.rows[0]?.content || { type: 'doc', content: [] };
+        if (typeof newContent === 'string') {
+          newContent = JSON.parse(newContent);
+        }
+        
+        // Get updated task content
+        const updatedTaskRes = await client.query('SELECT content FROM tasks WHERE id = $1', [taskId]);
+        const taskContent = updatedTaskRes.rows[0].content;
+        const taskStatus = updates.status || currentTask.status;
+        
+        newContent = appendTaskNode(newContent, taskId, page_id, taskContent, taskStatus);
+        await client.query(
+          'UPDATE pages SET content = $1, updated_at = NOW() WHERE id = $2',
+          [JSON.stringify(newContent), page_id]
+        );
+      }
+    }
+    
+    // Fetch and return the updated task
+    const finalTaskRes = await client.query('SELECT * FROM tasks WHERE id = $1', [taskId]);
+    await client.query('COMMIT');
+    return finalTaskRes.rows[0] || null;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}

@@ -10,6 +10,15 @@ Use this format:
 
 ---
 
+## [2026-11-17] – Hermes API integration (Phase 0)
+- **What changed:** Completed Hermes-Docket integration Phase 0. Added middleware bypass for `/api/hermes/*` routes with `HERMES_API_KEY` header authentication. Implemented four API endpoints: `POST /api/hermes/tasks` (atomic task creation with page linking), `PUT /api/hermes/tasks/[id]` (task updates with page reassignment), `GET /api/hermes/inbox` (returns unprocessed tasks needing attention), `GET /api/hermes/pages` (returns all pages with task context). Created `src/lib/hermesAuth.ts` for authentication helpers and `src/lib/tiptapNodes.ts` for TipTap document manipulation. Added comprehensive test coverage (19 new tests). All 720 tests pass.
+- **Why:** Hermes needs to work alongside the Docket as a local service without JWT login ceremony. These endpoints let Hermes create tasks, process inbox items, and manage task metadata atomically.
+- **Affected areas:** `src/middleware.ts`, `src/pages/api/hermes/` (4 new route files), `src/lib/db.ts` (5 new Hermes functions), `src/lib/hermesAuth.ts` (new), `src/lib/tiptapNodes.ts` (new), test files.
+- **Migration needed:** No.
+- **Testing:** 720 tests pass (19 new). TypeScript clean. Production build successful.
+
+---
+
 ## [2026-11-10] – Restore clean TypeScript build gate
 - **What changed:** Removed an incomplete broad `any`-to-structural-type checkpoint that introduced compiler errors across CalDAV, TipTap, database, and media code. Restored the previously compiling annotations and wired Today quick capture to the shared capture service with controlled input state.
 - **Why:** `npx tsc --noEmit` must pass before deployment; the checkpoint passed tests but broke the compiler.

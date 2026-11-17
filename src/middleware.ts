@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { jwtVerify } from 'jose';
 import { isValidPushTrigger } from './lib/pushTrigger';
+import { isValidHermesApiKey } from './lib/hermesAuth';
 
 if (!process.env.JWT_SECRET) {
   throw new Error('JWT_SECRET environment variable is not set');
@@ -41,6 +42,15 @@ export async function middleware(request: NextRequest) {
   if (
     pathname === '/api/push/send' &&
     isValidPushTrigger(request.headers, process.env.PUSH_TRIGGER_TOKEN)
+  ) {
+    return NextResponse.next();
+  }
+
+  // Hermes server-to-server API. Hermes runs on the same host and
+  // authenticates with a dedicated shared secret.
+  if (
+    pathname.startsWith('/api/hermes/') &&
+    isValidHermesApiKey(request.headers, process.env.HERMES_API_KEY)
   ) {
     return NextResponse.next();
   }

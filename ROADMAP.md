@@ -558,6 +558,14 @@ Statuses: `🔴 Not Started` | `🟡 In Progress` | `🟢 Complete` | `⛔ Block
   *Offline‑first using Workbox, background sync for tasks, install prompts.*  
   **Status:** 🔴 Not Started
 
+### Integration Work
+- [x] **Hermes-Docket integration — Phase 0** 🟢
+  *Add a `/api/hermes/` namespace with dedicated endpoints: Hermes API key auth in middleware, task creation with page linking, inbox for unprocessed tasks, pages with task context, task update endpoint. Lets Hermes work alongside the Docket as a local service without JWT login ceremony.*
+  **Status:** 🟢 Complete
+  **Plan:** `.hermes/plans/2026-11-09-hermes-docket-integration.md`
+  **Reported:** 2026-11-09 (via Hermes, from Dave)
+  *Completed: 2026-11-17*
+
 - [x] **Rich calendar drag & resize** 🟢
   *DayView drag complete (2026-07-22). Multi-day event rendering across all days they span (2026-09-17). Event resizing with 15-min snap handles in DayView (2026-09-17). All-day toggle support (2026-09-17). Month/Week views show multi-day events on each day they span.*
   **Status:** 🟢 Complete
