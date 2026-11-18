@@ -570,6 +570,12 @@ Statuses: `🔴 Not Started` | `🟡 In Progress` | `🟢 Complete` | `⛔ Block
   **Reported:** 2026-11-09 (via Hermes, from Dave)
   *Completed: 2026-11-17*
 
+- [~] **Hermes-Docket integration — Phase 1 operations** 🟡
+  *Hermes now uses the installed `docket-inbox-processing` skill and shared `DocketClient` to process captures one at a time with confirmation-first suggestions for page, date, commitment level, and next action. Daily context includes today, overdue, and unprocessed inbox counts. Observe live use before adding more Docket-side API or UI surface area.*
+  **Status:** 🟡 In Progress — operational workflow active
+  **Depends on:** Hermes-Docket integration — Phase 0
+  **Next:** Capture concrete friction or incorrect suggestions, then queue one focused implementation slice.
+
 - [x] **Rich calendar drag & resize** 🟢
   *DayView drag complete (2026-07-22). Multi-day event rendering across all days they span (2026-09-17). Event resizing with 15-min snap handles in DayView (2026-09-17). All-day toggle support (2026-09-17). Month/Week views show multi-day events on each day they span.*
   **Status:** 🟢 Complete

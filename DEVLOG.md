@@ -10,6 +10,15 @@ Use this format:
 
 ---
 
+## [2026-11-18] – Align Hermes integration documentation with live workflow
+- **What changed:** Updated the Hermes/OpenCode handoff and integration plan to mark Phase 0 complete and describe the live confirmation-first inbox-processing workflow. Corrected the documented Hermes API field names to match the implemented snake_case routes and added the Phase 1 operational workstream to the roadmap.
+- **Why:** Hermes is now using the Docket API through an installed inbox-processing skill, but the working handoff still described Phase 0 implementation as the current objective.
+- **Affected areas:** `.hermes/OPENCODE-HANDOFF.md`, `.hermes/plans/2026-11-09-hermes-docket-integration.md`, `ROADMAP.md`.
+- **Migration needed:** No.
+- **Testing:** Documentation-only update; no application behavior changed.
+
+---
+
 ## [2026-11-17] – Fix BUG-025: Multi-line capture with Enter-to-submit
 - **What changed:** Refactored `/capture` to make quick task entry faster. Enter now submits (instead of inserting a newline), Shift+Enter inserts a newline. Removed live date parsing during typing—dates are now parsed at submit time. Multi-line input creates multiple tasks (one per non-empty line). Each line gets independent date parsing. Success message shows task count ("3 tasks captured"). Removed the `CaptureDatePreview` component from the capture page since live parsing is gone. Added 8 new tests for multi-line behavior, keyboard shortcuts, and error handling.
 - **Why:** The capture page required clicking the Capture button or using Cmd+Enter to submit, which added friction for quick brain dumps. Date parsing on every keystroke caused lag and false positives. Users want to type a thought and hit Enter—no extra actions.

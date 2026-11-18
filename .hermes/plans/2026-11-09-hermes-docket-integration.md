@@ -1,6 +1,6 @@
 # Hermes-Docket Integration
 
-**Status:** 🔍 Planning
+**Status:** Phase 0 complete; Phase 1 operational
 **Owner:** Hermes + Daedalus
 
 ## Summary
@@ -11,7 +11,7 @@ Hermes runs on the same host (Ambrosia) as The Docket. The integration should fe
 
 ## Phase 0: Foundation — Docket-side plumbing
 
-### What changes on the Docket
+### Delivered on the Docket (Phase 0)
 
 **A) `HERMES_API_KEY` in middleware**
 
@@ -26,14 +26,14 @@ if (
 }
 ```
 
-Add `HERMES_API_KEY` to `.env.example`.
+Added `HERMES_API_KEY` to `.env.example`.
 
 **B) New endpoints at `/api/hermes/`**
 
 | File | Endpoint | Purpose |
 |---|---|---|
-| `src/pages/api/hermes/tasks.ts` | `POST /api/hermes/tasks` | Create a task and optionally link it to a page in a single call. Accepts `content`, `dueDate`, `recurrenceRule`, `pageId`, `commitmentLevel`, `nextAction`. Returns the created task with the v2Task node already written into the page content. |
-| `src/pages/api/hermes/tasks/[id].ts` | `PUT /api/hermes/tasks/[id]` | Update a task with processed metadata. Accepts `pageId`, `dueDate`, `commitmentLevel`, `nextAction`, `status`. Single atomic update. |
+| `src/pages/api/hermes/tasks.ts` | `POST /api/hermes/tasks` | Create a task and optionally link it to a page in a single call. Accepts `content`, `due_date`, `recurrence_rule`, `page_id`, `commitment_level`, `next_action`, `end_time`. Returns the created task with the v2Task node already written into the page content. |
+| `src/pages/api/hermes/tasks/[id].ts` | `PUT /api/hermes/tasks/[id]` | Update a task with processed metadata. Accepts `page_id`, `due_date`, `commitment_level`, `next_action`, `status`, `content`. Single atomic update. |
 | `src/pages/api/hermes/inbox.ts` | `GET /api/hermes/inbox` | Returns todo tasks that need Hermes attention: no page assignment **and** (no due date **or** no commitment level). |
 | `src/pages/api/hermes/pages.ts` | `GET /api/hermes/pages` | Returns all pages with their task counts and task items. Lets Hermes build a project context map. |
 
@@ -44,9 +44,9 @@ Add `HERMES_API_KEY` to `.env.example`.
 - Auth via `X-Hermes-Api-Key` header only (no cookie, no JWT)
 - The `/api/hermes/tasks` POST does the **entire** create+link dance atomically: INSERT into tasks, INSERT into page_items, write v2Task node into page TipTap content. The two-step dance in the v2 API was designed for the browser UI; Hermes gets a single op.
 
-### What changes on the Hermes side
+### Delivered on the Hermes side
 
-**`~/.hermes/scripts/docket_client.py`** — shared Python module:
+**`~/.hermes/scripts/docket_client.py`** — shared Python module is installed and used by the inbox-processing skill:
 
 ```python
 class DocketClient:
@@ -70,17 +70,17 @@ Fast reads (`get_today_tasks`, `get_overdue_tasks`, `search`) use `docker exec t
 
 **`scripts/add_task_to_page.py`** — cleaned up to use `DocketClient` instead of raw urllib.
 
-### Delivery
+### Phase 0 delivery
 
-- Daedalus implements the 3-4 endpoint files + middleware change
-- Hermes writes `docket_client.py` once the endpoints are live
-- Run `npm test`, `npx tsc --noEmit`, `npm run build`, deploy
+- Daedalus implemented the endpoint files and middleware change.
+- Hermes installed the shared client and inbox-processing skill.
+- Docket verification completed; see the 2026-11-17 DEVLOG entry.
 
 ---
 
 ## Phase 1: Hermes daily operations
 
-Once the plumbing is live, Hermes runs these:
+The current live workflow is confirmation-first and is implemented by the installed Hermes skills:
 
 **A) Hourly inbox sweep** (cron, `docket-inbox-sweep`)
 
@@ -89,7 +89,7 @@ Once the plumbing is live, Hermes runs these:
    - If content mentions a known project → suggest that page
    - If content contains date language → suggest that date
    - If content is past-due or urgent-sounding → suggest `must` commitment
-3. Hermes does NOT auto-apply — it **suggests** by leaving a note or queuing a question for the next interaction
+3. Hermes does NOT auto-apply — it presents a suggestion and waits for Dave's confirmation.
 
 **B) Context injection**
 
@@ -135,7 +135,7 @@ Trello board → Hermes poll → Docket tasks
   4. Updates existing Docket tasks when Trello cards change
 - Cron: `docket-trello-sync`
 
-### What it needs from the Docket
+### What it would need from the Docket
 
 - A metadata/tag field on tasks where Hermes can store the Trello card ID (for dedup)
 - The existing `/api/hermes/tasks` POST endpoint is sufficient — just add a `hermes_meta` JSON field or similar for tracking
@@ -193,9 +193,9 @@ Content-Type: application/json
 ## Delivery sequence
 
 ```
-Phase 0 (Docket plumbing + Hermes client)
+Phase 0 (Docket plumbing + Hermes client) ✅
     ↓
-Phase 1 (Hermes daily ops — inbox sweep, context, task processing)
+Phase 1 (Hermes daily ops — inbox sweep, context, task processing) 🟡 operational
     ↓
 Phase 2 (Trello sync) — only if Trello is still active
 Phase 3 (Browser capture bookmarklet) — only if needed
