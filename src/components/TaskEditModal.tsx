@@ -8,7 +8,7 @@ interface TaskEditModalProps {
   task: Task;
   isOpen: boolean;
   onClose: () => void;
-  onSave: (updates: Partial<Task>) => void;
+  onSave: (updates: Partial<Task>) => Promise<void>;
   onDelete?: (taskId: number) => void;
 }
 
@@ -18,8 +18,8 @@ export default function TaskEditModal({ task, isOpen, onClose, onSave }: TaskEdi
   return (
     <TaskEditor
       task={task}
-      onSave={(updates: any) => {
-        onSave(updates);
+      onSave={async (updates) => {
+        await onSave(updates);
         onClose();
       }}
       onClose={onClose}

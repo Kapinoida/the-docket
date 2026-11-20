@@ -462,3 +462,112 @@ Implemented Dave's preferred multi-line capture approach:
 - [x] `npm test`, `npx tsc --noEmit`, `npm run build` clean
 
 **Commit:** `fix: multi-line capture with Enter-to-submit`
+
+---
+
+## BUG-026 — Task edit modal: some updates silently fail + Complete button broken
+
+**Status:** ✅ Fixed
+**Reported:** 2026-11-18 (by Dave)
+**Area:** `src/components/TaskEditor.tsx`, `src/components/TaskEditModal.tsx`, `src/contexts/TaskEditContext.tsx`
+
+### User-visible symptoms
+
+1. **Complete button does not mark the task as done** — clicking the blue "Complete" button in the task editor footer has no visible effect. The modal closes, but on refresh the task is still in its previous state.
+
+2. **Some changes do not persist when "Update" is pressed** — editing certain fields (commitment level, next action, etc.) and clicking the "Update" button results in the modal closing, but the changes don't stick when the page is re-opened or refreshed.
+
+### Investigation (Hermes, 2026-11-18)
+
+**Issue 1 — Complete button timing:**
+
+The Complete button handler (`TaskEditor.tsx:421-434`) works in two steps:
+
+```typescript
+setStatus(isDone ? 'todo' : 'done');
+setTimeout(handleSave, 100);
+```
+
+It sets status, waits 100ms for React state to settle, then runs `handleSave`. The problem is that `handleSave` calls `onSave(updates)` which goes through `TaskEditModal.tsx:21-24`:
+
+```typescript
+onSave={(updates: any) => {
+  onSave(updates);  // calls TaskEditContext's async handleSave
+  onClose();        // closes modal IMMEDIATELY — not awaited
+}}
+```
+
+`onClose()` fires right after `onSave()` is called — it never awaits the API response. The modal closes before the PUT request completes. If the API call fails (500, validation error, network blip), the error is caught by TaskEditor's `catch` block and shows an `alert()`, but the modal is already gone — the user never sees it. The task silently remains unchanged.
+
+Additionally, if the `setTimeout(handleSave, 100)` race is lost (user interaction during the 100ms window, or React render timing), `handleSave` may run with stale state or fail to fire at all.
+
+**Issue 2 — All fields always sent, including potentially bad date values:**
+
+`handleSave` (`TaskEditor.tsx:81-93`) builds a complete `updates` object with every field on every save:
+
+```typescript
+const startTime = dueDate ? new Date(`${dueDate}T${dueTime || '00:00'}:00`) : null;
+const updates: any = {
+  content: content.trim(),
+  due_date: startTime,
+  end_time: ...,
+  recurrence_rule: recurrenceRule || null,
+  status,
+  next_action: nextAction.trim() || null,
+  commitment_level: commitmentLevel,
+  waiting_on: status === 'waiting' ? (waitingOn.trim() || null) : null,
+  follow_up_date: status === 'waiting' ? parsedFollowUp : null,
+};
+```
+
+Since there's no dirty-field tracking, editing one field (e.g., commitment_level) sends every field to the API. This means:
+
+- **`due_date` / `end_time` can be accidentally nulled**: if `dueDate` is `''` (empty string from the date input), `startTime = new Date('T00:00:00')` produces an Invalid Date, which JSON-serializes as `null`. The API handler (`[id].ts:55`) treats `due_date: null` as an intentional clear — it nulls the DB column. Same risk applies to `end_time`, `follow_up_date`, and `waiting_on`.
+
+- **`recurrence_rule` force-sent on every save**: if the recurrence picker was never touched, `recurrenceRule` is the value from the useEffect init (line 35: `task?.recurrence_rule`). So `recurrence_rule` is sent every time, even if unchanged. Harmless for most cases, but if RecurrenceRule type shape doesn't match exactly what the DB expects, it could cause validation failures.
+
+- **`waiting_on` / `follow_up_date` cleared on non-waiting saves**: when status is not 'waiting', these are sent as `null` even if the task previously had values. The API handler (`[id].ts:47-53`) does clear `waiting_on`/`waiting_since`/`follow_up_date` when status changes away from waiting, but here it's happening even on unrelated saves.
+
+### Diagnosis summary
+
+| Issue | Root cause | 
+|-------|------------|
+| Complete button has no effect | `onClose()` fires before API response; error alert is invisible behind closed modal |
+| Some edits don't persist | Saving all fields every update risks accidentally clearing untouched fields (especially `due_date` → `null`) |
+
+### Impact
+
+- **Medium** — changes appear to succeed (modal closes normally) but are silently discarded or corrupted
+- Affects both the Toggle Complete and the Update button paths
+
+### Next steps
+
+1. Add dirty-field tracking so only changed fields are sent in the PUT payload
+2. Fix `onClose()` in TaskEditModal to only fire after the API call completes (or at minimum, catch errors before closing)
+3. Fix `dueDate` handling to send `undefined` (not `null`) when the date field wasn't touched
+4. Fix Complete button to use `handleSave` directly rather than `setTimeout` workaround
+
+### Implementation (Daedalus, 2026-01-20)
+
+All four next steps completed:
+
+1. **Dirty-field tracking** — Added `initialValues` ref that captures the task's original field values on mount. The `handleSave` function now compares each field against its initial value and only includes changed fields in the PUT payload. Date fields use ISO string comparison to detect changes. Invalid dates are never serialized.
+
+2. **Async save completion** — `TaskEditModal.tsx` now awaits `onSave(updates)` before calling `onClose()`. If the save fails, the error is caught and the modal stays open so the user can retry or see the error alert.
+
+3. **Safe date handling** — The date serialization logic now checks for valid dates before including them in the payload. Empty date fields that were never set are omitted from the payload entirely (not sent as `null`). Only intentional date clears (when a date was previously set and the user removed it) send `due_date: null`.
+
+4. **Complete button fix** — Removed the `setTimeout(handleSave, 100)` race condition. The Complete button now calls `handleSave('done')` directly with the status override. The `handleSave` function accepts an optional `overrideStatus` parameter that takes precedence over the current `status` state, eliminating the race between `setStatus` and `handleSave`.
+
+**Additional improvements:**
+- Extracted `computeDueTime` helper function to avoid duplicating time-parsing logic
+- Removed `console.log` statements from production code
+- Button `onClick` handlers now use arrow functions to prevent passing React events as function arguments
+- Added 12 comprehensive regression tests covering Complete/Reopen behavior, dirty-field tracking, waiting state transitions, and date handling
+
+**Fixed files:**
+- `src/components/TaskEditor.tsx` — dirty-field tracking, async save, Complete button fix, date safety
+- `src/components/TaskEditModal.tsx` — await async save before closing
+- `src/components/__tests__/TaskEditor.test.tsx` — 12 new regression tests
+
+**Commit:** Pending

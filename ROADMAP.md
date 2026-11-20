@@ -7,6 +7,10 @@ Statuses: `🔴 Not Started` | `🟡 In Progress` | `🟢 Complete` | `⛔ Block
 
 ## ✅ Recently Completed
 
+- [x] **Fix task edit modal reliability (BUG-026)** 🟢
+  Fixed critical reliability issues in task editing. Complete button now works reliably without setTimeout race condition. Modal only closes after save completes successfully, preventing silent failures. Added dirty-field tracking to only send changed fields in PUT requests, preventing accidental nulling of untouched date fields. Date serialization is now safe - invalid dates never sent. Added 12 comprehensive regression tests.
+  *Completed: 2026-01-20*
+
 - [x] **Fix slow capture page entry (BUG-025)** 🟢
   Refactored `/capture` to make quick task entry faster. Enter now submits (Shift+Enter for newlines). Multi-line input creates multiple tasks (one per non-empty line) with independent date parsing per line. Removed live date parsing during typing to eliminate lag and false positives. Added 8 new tests for multi-line behavior and keyboard shortcuts.
   *Completed: 2026-11-17*

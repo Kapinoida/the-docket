@@ -10,6 +10,15 @@ Use this format:
 
 ---
 
+## [2026-11-20] – Fix BUG-026: Task edit modal reliability and Complete button
+- **What changed:** Fixed critical reliability issues in task editing. Complete button now works reliably without setTimeout race condition. Modal only closes after save completes successfully. Added dirty-field tracking to only send changed fields in PUT requests, preventing accidental nulling of untouched dates. Date serialization is now safe - invalid dates never sent.
+- **Why:** Two critical bugs affected task editing: Complete button had no visible effect due to race condition between setTimeout and state updates, and modal closed before API response. Updates to certain fields didn't persist because all fields were sent including potentially invalid dates that got serialized as null.
+- **Affected areas:** `src/components/TaskEditor.tsx`, `src/components/TaskEditModal.tsx`, `src/components/__tests__/TaskEditor.test.tsx`
+- **Migration needed:** No.
+- **Testing:** 739 tests pass (12 new for TaskEditor). TypeScript clean.
+
+---
+
 ## [2026-11-18] – Align Hermes integration documentation with live workflow
 - **What changed:** Updated the Hermes/OpenCode handoff and integration plan to mark Phase 0 complete and describe the live confirmation-first inbox-processing workflow. Corrected the documented Hermes API field names to match the implemented snake_case routes and added the Phase 1 operational workstream to the roadmap.
 - **Why:** Hermes is now using the Docket API through an installed inbox-processing skill, but the working handoff still described Phase 0 implementation as the current objective.

@@ -7,28 +7,32 @@ import { Calendar, X, Repeat } from 'lucide-react';
 import { DatePickerPopover } from './v2/DatePickerPopover';
 import { parseLocalDateNode } from '@/lib/dateUtils';
 
+// Helper to compute initial dueTime from task.due_date
+const computeDueTime = (dueDate?: string | null): string => {
+  if (!dueDate) return '';
+  const rawDate = new Date(dueDate);
+  if (rawDate.getUTCHours() === 0 && rawDate.getUTCMinutes() === 0 && rawDate.getUTCSeconds() === 0) {
+    return '';
+  }
+  return format(parseLocalDateNode(dueDate) as Date, 'HH:mm');
+};
+
 interface TaskEditorProps {
   task?: Task;
   folderId?: string;
-  onSave: (taskUpdates: any) => void;
+  onSave: (taskUpdates: Partial<Task>) => Promise<void>;
   onClose: () => void;
   isInTab?: boolean;
   onNoteSelect?: (note: any) => void;
 }
 
 export default function TaskEditor({ task, onSave, onClose, isInTab = false }: TaskEditorProps) {
+  // Current state
   const [content, setContent] = useState(task?.content || '');
   const [dueDate, setDueDate] = useState(
     task?.due_date ? format(parseLocalDateNode(task.due_date) as Date, 'yyyy-MM-dd') : ''
   );
-  const [dueTime, setDueTime] = useState(() => {
-    if (!task?.due_date) return '';
-    const rawDate = new Date(task.due_date);
-    if (rawDate.getUTCHours() === 0 && rawDate.getUTCMinutes() === 0 && rawDate.getUTCSeconds() === 0) {
-      return '';
-    }
-    return format(parseLocalDateNode(task.due_date) as Date, 'HH:mm');
-  });
+  const [dueTime, setDueTime] = useState(() => computeDueTime(task?.due_date));
   const [endTime, setEndTime] = useState<Date | null>(
     task?.end_time ? parseLocalDateNode(task.end_time) : null
   );
@@ -44,20 +48,25 @@ export default function TaskEditor({ task, onSave, onClose, isInTab = false }: T
   const [status, setStatus] = useState<Task['status']>(task?.status || 'todo');
   const [isSaving, setIsSaving] = useState(false);
 
+  // Initial values for dirty-field tracking
+  const initialValues = useRef({
+    content: task?.content || '',
+    dueDate: task?.due_date ? format(parseLocalDateNode(task.due_date) as Date, 'yyyy-MM-dd') : '',
+    dueTime: computeDueTime(task?.due_date),
+    endTime: task?.end_time ? (parseLocalDateNode(task.end_time) as Date) : null,
+    recurrenceRule: task?.recurrence_rule,
+    nextAction: task?.next_action || '',
+    commitmentLevel: (task?.commitment_level || null) as CommitmentLevel | null,
+    waitingOn: task?.waiting_on || '',
+    followUpDate: task?.follow_up_date ? format(parseLocalDateNode(task.follow_up_date) as Date, 'yyyy-MM-dd') : '',
+    status: (task?.status || 'todo') as Task['status'],
+  });
+
   useEffect(() => {
     if (task) {
       setContent(task.content);
       setDueDate(task.due_date ? format(parseLocalDateNode(task.due_date) as Date, 'yyyy-MM-dd') : '');
-      if (task.due_date) {
-        const rawDate = new Date(task.due_date);
-        if (rawDate.getUTCHours() === 0 && rawDate.getUTCMinutes() === 0 && rawDate.getUTCSeconds() === 0) {
-          setDueTime('');
-        } else {
-          setDueTime(format(parseLocalDateNode(task.due_date) as Date, 'HH:mm'));
-        }
-      } else {
-        setDueTime('');
-      }
+      setDueTime(computeDueTime(task.due_date));
       setRecurrenceRule(task.recurrence_rule);
       setEndTime(task.end_time ? parseLocalDateNode(task.end_time) : null);
       setStatus(task.status || 'todo');
@@ -65,51 +74,148 @@ export default function TaskEditor({ task, onSave, onClose, isInTab = false }: T
       setCommitmentLevel(task.commitment_level || null);
       setWaitingOn(task.waiting_on || '');
       setFollowUpDate(task.follow_up_date ? format(parseLocalDateNode(task.follow_up_date) as Date, 'yyyy-MM-dd') : '');
+
+      // Update initial values
+      initialValues.current = {
+        content: task.content,
+        dueDate: task.due_date ? format(parseLocalDateNode(task.due_date) as Date, 'yyyy-MM-dd') : '',
+        dueTime: computeDueTime(task.due_date),
+        endTime: task.end_time ? (parseLocalDateNode(task.end_time) as Date) : null,
+        recurrenceRule: task.recurrence_rule,
+        nextAction: task.next_action || '',
+        commitmentLevel: task.commitment_level || null,
+        waitingOn: task.waiting_on || '',
+        followUpDate: task.follow_up_date ? format(parseLocalDateNode(task.follow_up_date) as Date, 'yyyy-MM-dd') : '',
+        status: task.status || 'todo',
+      };
     }
   }, [task]);
 
   const isDone = status === 'done';
 
-  const handleSave = async () => {
+  const handleSave = async (overrideStatus?: Task['status']): Promise<void> => {
     if (!content.trim()) {
       alert('Please enter task content');
-      return;
+      throw new Error('Content required');
     }
 
     setIsSaving(true);
     try {
-      const startTime = dueDate ? new Date(`${dueDate}T${dueTime || '00:00'}:00`) : null;
-      const parsedFollowUp = followUpDate ? new Date(`${followUpDate}T12:00:00`) : null;
-      const updates: any = {
-        content: content.trim(),
-        due_date: startTime,
-        end_time: startTime && endTime && endTime.getTime() !== startTime.getTime() ? endTime : null,
-        recurrence_rule: recurrenceRule || null,
-        status,
-        next_action: nextAction.trim() || null,
-        commitment_level: commitmentLevel,
-        waiting_on: status === 'waiting' ? (waitingOn.trim() || null) : null,
-        follow_up_date: status === 'waiting' ? parsedFollowUp : null,
-      };
+      const initial = initialValues.current;
+      const updates: Partial<Task> = {};
+      const hasTask = !!task;
+      const effectiveStatus = overrideStatus !== undefined ? overrideStatus : status;
 
-      console.log('[TaskEditor] Saving:', {
-        taskId: task?.id,
-        dueDate,
-        dueTime,
-        endTime: endTime?.toISOString(),
-        updates: {
-          ...updates,
-          due_date: updates.due_date?.toISOString(),
-          end_time: updates.end_time?.toISOString(),
+      // Content - always send for now (trim comparison)
+      const trimmedContent = content.trim();
+      if (trimmedContent !== initial.content) {
+        updates.content = trimmedContent;
+      }
+
+      // Date/time fields - only if changed
+      const initialStartTime = initial.dueDate 
+        ? new Date(`${initial.dueDate}T${initial.dueTime || '00:00'}:00`) 
+        : null;
+      const startTime = dueDate 
+        ? new Date(`${dueDate}T${dueTime || '00:00'}:00`) 
+        : null;
+
+      // Check if due_date changed
+      const initialDueDateStr = initialStartTime ? initialStartTime.toISOString() : null;
+      const currentDueDateStr = startTime ? startTime.toISOString() : null;
+      
+      if (currentDueDateStr !== initialDueDateStr) {
+        // Only send if valid
+        if (startTime && !isNaN(startTime.getTime())) {
+          updates.due_date = startTime.toISOString();
+        } else if (!startTime && initialStartTime) {
+          // Intentionally clearing the date
+          updates.due_date = null;
         }
-      });
+      }
 
-      if (task) {
-        updates.id = task.id;
+      // End time
+      const initialEndTimeStr = initial.endTime ? initial.endTime.toISOString() : null;
+      const currentEndTimeStr = endTime ? endTime.toISOString() : null;
+      
+      if (currentEndTimeStr !== initialEndTimeStr) {
+        if (startTime && endTime && !isNaN(endTime.getTime()) && endTime.getTime() !== startTime.getTime()) {
+          updates.end_time = endTime.toISOString();
+        } else if (!endTime && initial.endTime) {
+          updates.end_time = null;
+        }
+      }
+
+      // Recurrence rule - only if changed
+      const initialRecurrenceStr = initial.recurrenceRule ? JSON.stringify(initial.recurrenceRule) : null;
+      const currentRecurrenceStr = recurrenceRule ? JSON.stringify(recurrenceRule) : null;
+      
+      if (currentRecurrenceStr !== initialRecurrenceStr) {
+        updates.recurrence_rule = recurrenceRule;
+      }
+
+      // Status - only if changed
+      if (effectiveStatus !== initial.status) {
+        updates.status = effectiveStatus;
+      }
+
+      // Next action - only if changed
+      const trimmedNextAction = nextAction.trim();
+      const initialNextAction = initial.nextAction.trim();
+      if (trimmedNextAction !== initialNextAction) {
+        updates.next_action = trimmedNextAction || null;
+      }
+
+      // Commitment level - only if changed
+      if (commitmentLevel !== initial.commitmentLevel) {
+        updates.commitment_level = commitmentLevel;
+      }
+
+      // Waiting metadata - only if status is waiting or changed
+      if (effectiveStatus === 'waiting') {
+        const trimmedWaitingOn = waitingOn.trim();
+        if (trimmedWaitingOn !== initial.waitingOn.trim()) {
+          updates.waiting_on = trimmedWaitingOn || null;
+        }
+
+        const initialFollowUpStr = initial.followUpDate || null;
+        const currentFollowUpStr = followUpDate || null;
+        if (currentFollowUpStr !== initialFollowUpStr) {
+          const parsedFollowUp = followUpDate ? new Date(`${followUpDate}T12:00:00`) : null;
+          if (parsedFollowUp && !isNaN(parsedFollowUp.getTime())) {
+            updates.follow_up_date = parsedFollowUp.toISOString();
+          } else if (!followUpDate && initial.followUpDate) {
+            updates.follow_up_date = null;
+          }
+        }
+      } else if (initial.status === 'waiting') {
+        // Status changed from waiting to something else - clear waiting metadata
+        updates.waiting_on = null;
+        updates.follow_up_date = null;
+      }
+
+      // For new tasks, always send all fields
+      if (!hasTask) {
+        if (startTime && !isNaN(startTime.getTime())) {
+          updates.due_date = startTime.toISOString();
+        }
+        if (startTime && endTime && !isNaN(endTime.getTime()) && endTime.getTime() !== startTime.getTime()) {
+          updates.end_time = endTime.toISOString();
+        }
+        if (recurrenceRule) {
+          updates.recurrence_rule = recurrenceRule;
+        }
+        updates.status = effectiveStatus;
+        updates.next_action = trimmedNextAction || null;
+        updates.commitment_level = commitmentLevel;
+      }
+
+      // If nothing changed, don't save
+      if (hasTask && Object.keys(updates).length === 0) {
+        return;
       }
 
       await onSave(updates);
-
     } catch (error) {
       console.error('[TaskEditor] Save failed:', error);
       alert('Failed to save task');
@@ -420,21 +526,19 @@ export default function TaskEditor({ task, onSave, onClose, isInTab = false }: T
             </button>
             {task && (
               <button
-                onClick={() => {
-                  setStatus(isDone ? 'todo' : 'done');
-                  setTimeout(handleSave, 100);
-                }}
+                onClick={() => handleSave(isDone ? 'todo' : 'done')}
+                disabled={isSaving}
                 className={`px-4 py-2 text-sm rounded transition-colors ${
                   isDone
                     ? 'bg-orange-500 text-white hover:bg-orange-600'
                     : 'bg-blue-500 text-white hover:bg-blue-600'
-                }`}
+                } disabled:opacity-50 disabled:cursor-not-allowed`}
               >
                 {isDone ? 'Reopen' : 'Complete'}
               </button>
             )}
             <button
-              onClick={handleSave}
+              onClick={() => handleSave()}
               disabled={isSaving || !content.trim()}
               className="px-4 py-2 text-sm bg-blue-500 text-white rounded hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >

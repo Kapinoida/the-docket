@@ -55,10 +55,15 @@ Writes go through the Hermes API. Fast today, overdue, search, page-task, and si
 
 ## Queued next slices
 
-1. Observe live inbox processing and record concrete friction or incorrect suggestions.
-2. Standardize the active and skill-bundled `docket_client.py` copies if their behavior diverges.
-3. Align daily reminders and weekly-review automation with Docket’s current `someday`, waiting, timezone, and commitment semantics.
-4. Consider Trello sync or browser quick capture only after the daily workflow proves useful.
+1. **BUG-026 — Task edit modal fixes.** The Complete button and some field updates don't save. `TaskEditor.tsx` sends all fields every save (risks nulling untouched dates) and the modal closes before the API responds. See `BUGS.md` for full investigation. Approach: dirty-field tracking in TaskEditor, await API response before closing modal, drop `setTimeout` workaround.
+
+2. Observe live inbox processing and record concrete friction or incorrect suggestions.
+
+3. Standardize the active and skill-bundled `docket_client.py` copies if their behavior diverges.
+
+4. Align daily reminders and weekly-review automation with Docket’s current `someday`, waiting, timezone, and commitment semantics.
+
+5. Consider Trello sync or browser quick capture only after the daily workflow proves useful.
 
 ## Out of scope
 
