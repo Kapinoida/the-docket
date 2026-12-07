@@ -552,9 +552,10 @@ Since there's no dirty-field tracking, editing one field (e.g., commitment_level
 
 ## BUG-027 — Login page and delete confirmation constrained to sidebar
 
-**Status:** 🔍 Open
+**Status:** ✅ Fixed
 **Reported:** 2026-11-18 (by Dave)
-**Area:** `src/app/layout.tsx`, `src/components/ProvidersWrapper.tsx`, `src/components/v2/Sidebar.tsx`, `src/components/v2/LayoutWrapper.tsx`
+**Commit:** pending
+**Area:** `src/components/ProvidersWrapper.tsx`, `src/components/modals/ConfirmationModal.tsx`
 
 ### User-visible symptoms
 
@@ -616,27 +617,17 @@ The `md:translate-x-0` Tailwind class applies `transform: translateX(0)` at desk
 2. Alternatively, remove `transform` classes from the sidebar container and use `translate` via `style` or a non-transform approach
 3. For the login page, use a more robust path check (`pathname.startsWith('/login')` or a middleware-level redirect) and verify no session-expiry edge case bypasses the standalone path
 
-### Implementation (Daedalus, 2026-01-20)
+### Implementation (Daedalus, 2026-12-07)
 
-All four next steps completed:
+Two focused changes, no API/middleware/auth changes:
 
-1. **Dirty-field tracking** — Added `initialValues` ref that captures the task's original field values on mount. The `handleSave` function now compares each field against its initial value and only includes changed fields in the PUT payload. Date fields use ISO string comparison to detect changes. Invalid dates are never serialized.
+1. **Login route normalization** (`ProvidersWrapper.tsx`): The pathname is now normalized by stripping trailing slashes (`pathname.replace(/\/+$/, '') || '/'`) before comparing to `/login`. This catches `/login/` variants that previously fell through the strict-equality check. `usePathname()` already strips query strings, so `/login?redirect=...` continues to work.
 
-2. **Async save completion** — `TaskEditModal.tsx` now awaits `onSave(updates)` before calling `onClose()`. If the save fails, the error is caught and the modal stays open so the user can retry or see the error alert.
+2. **ConfirmationModal portal** (`ConfirmationModal.tsx`): The modal is now rendered through `createPortal(..., document.body)`, so it is no longer a DOM child of the sidebar container. This breaks out of the CSS containing block created by the sidebar's `transform: translateX(0)` class, restoring true-viewport `fixed` positioning. A client-mount guard avoids SSR/hydration mismatches. The existing Escape, backdrop-click, and confirm/cancel behavior is unchanged. This fix applies to every use of `ConfirmationModal` across the app, not just the sidebar delete flow.
 
-3. **Safe date handling** — The date serialization logic now checks for valid dates before including them in the payload. Empty date fields that were never set are omitted from the payload entirely (not sent as `null`). Only intentional date clears (when a date was previously set and the user removed it) send `due_date: null`.
-
-4. **Complete button fix** — Removed the `setTimeout(handleSave, 100)` race condition. The Complete button now calls `handleSave('done')` directly with the status override. The `handleSave` function accepts an optional `overrideStatus` parameter that takes precedence over the current `status` state, eliminating the race between `setStatus` and `handleSave`.
-
-**Additional improvements:**
-- Extracted `computeDueTime` helper function to avoid duplicating time-parsing logic
-- Removed `console.log` statements from production code
-- Button `onClick` handlers now use arrow functions to prevent passing React events as function arguments
-- Added 12 comprehensive regression tests covering Complete/Reopen behavior, dirty-field tracking, waiting state transitions, and date handling
-
-**Fixed files:**
-- `src/components/TaskEditor.tsx` — dirty-field tracking, async save, Complete button fix, date safety
-- `src/components/TaskEditModal.tsx` — await async save before closing
-- `src/components/__tests__/TaskEditor.test.tsx` — 12 new regression tests
+**Affected files:**
+- `src/components/ProvidersWrapper.tsx` — login route normalization
+- `src/components/modals/ConfirmationModal.tsx` — portal to document.body
+- `src/__tests__/bugfix-027.test.tsx` — 8 new regression tests
 
 **Commit:** Pending

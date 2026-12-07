@@ -10,6 +10,15 @@ Use this format:
 
 ---
 
+## [2026-12-07] – Fix BUG-027: Login layout and delete confirmation modal
+- **What changed:** Fixed two related layout bugs. (1) Login page now correctly bypasses the app shell for all path variants: `/login`, `/login/` (trailing slash), `/login?redirect=...`. The pathname is normalized by stripping trailing slashes before comparison. (2) ConfirmationModal is now rendered via `createPortal` to `document.body`, breaking out of the CSS containing block created by the sidebar's `transform: translateX(0)` class. The delete confirmation dialog (and any other ConfirmationModal use) now centers over the full viewport instead of being constrained to the sidebar width.
+- **Why:** Login page rendered cramped inside the sidebar layout for URL variants with trailing slashes. Delete confirmation modal appeared tiny and trapped in the sidebar on desktop because CSS `transform` on an ancestor creates a new containing block for `position: fixed` descendants. Portaling the modal to body restores true-viewport positioning.
+- **Affected areas:** `src/components/ProvidersWrapper.tsx` (login path normalization), `src/components/modals/ConfirmationModal.tsx` (portal to body), `src/__tests__/bugfix-027.test.tsx` (8 new regression tests).
+- **Migration needed:** No. Frontend-only changes.
+- **Testing:** 747 tests pass (8 new). TypeScript clean. ESLint clean.
+
+---
+
 ## [2026-11-20] – Fix BUG-026: Task edit modal reliability and Complete button
 - **What changed:** Fixed critical reliability issues in task editing. Complete button now works reliably without setTimeout race condition. Modal only closes after save completes successfully. Added dirty-field tracking to only send changed fields in PUT requests, preventing accidental nulling of untouched dates. Date serialization is now safe - invalid dates never sent.
 - **Why:** Two critical bugs affected task editing: Complete button had no visible effect due to race condition between setTimeout and state updates, and modal closed before API response. Updates to certain fields didn't persist because all fields were sent including potentially invalid dates that got serialized as null.

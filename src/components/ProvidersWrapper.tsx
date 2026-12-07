@@ -11,12 +11,15 @@ import LayoutWrapper from '../components/v2/LayoutWrapper';
 import PwaRegister from '../components/PwaRegister';
 
 export default function ProvidersWrapper({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
+  const pathname = usePathname() || '';
+  // Normalize by stripping trailing slashes so `/login/` matches.
+  // usePathname() excludes query strings, so `?redirect=...` is already handled.
+  const normalizedPath = pathname.replace(/\/+$/, '') || '/';
 
   // Login page doesn't need the app shell — mounting SyncProvider, LayoutWrapper,
   // Sidebar, etc. on /login triggers API calls that get 401s, causing the exact
   // infinite redirect loop this prevents.
-  if (pathname === '/login') {
+  if (normalizedPath === '/login') {
     return (
       <ThemeProvider
         attribute="class"
