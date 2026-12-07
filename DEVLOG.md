@@ -10,6 +10,15 @@ Use this format:
 
 ---
 
+## [2026-12-07] – Fix BUG-028: Nested folder hierarchy in sidebar
+- **What changed:** Fixed folder hierarchy display in sidebar. The GET `/api/v2/folders` endpoint was returning snake_case database columns (parent_id, created_at) while the FolderTree component expected camelCase fields (parentId, createdAt). Added `toFolder()` helper in db.ts to normalize rows to the canonical Folder type. Added regression tests for API response shape and folder hierarchy.
+- **Why:** Nested folders were rendering flat at the root level because parentId was always undefined. This blocked folder organization features.
+- **Affected areas:** `src/lib/db.ts` (toFolder helper, getFolders return type), `src/__tests__/api/v2/folders.test.ts` (new), `src/components/__tests__/FolderTree.test.tsx` (updated).
+- **Migration needed:** No. Frontend-only fix with no schema changes.
+- **Testing:** 763 tests pass (5 new). TypeScript clean. ESLint clean.
+
+---
+
 ## [2026-12-07] – Add browser fullscreen support to Compose mode
 
 - **What changed:** Added browser-level fullscreen support to Compose mode. Users can now toggle true fullscreen (hiding browser chrome) using the fullscreen button in the compose header or pressing F11. The fullscreen button uses the browser's Fullscreen API and syncs state via the fullscreenchange event. Added 4 new tests for fullscreen functionality.

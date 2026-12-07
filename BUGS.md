@@ -637,10 +637,12 @@ Two focused changes, no API/middleware/auth changes:
 
 ## BUG-028 — Sidebar folders render flat: nested folders not shown
 
-**Status:** 🐛 Open
+**Status:** ✅ Fixed
 **Severity:** Medium
 **Reported:** 2026-12-07 (via Hermes, from Dave: nested folders seem to have broken)
+**Fixed:** 2026-12-07
 **Area:** `src/pages/api/v2/folders.ts`, `src/lib/db.ts` (`getFolders`), `src/components/FolderTree.tsx`
+**Commit:** `1be42f5`
 
 ### User-visible symptoms
 
