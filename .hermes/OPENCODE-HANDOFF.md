@@ -57,7 +57,7 @@ Writes go through the Hermes API. Fast today, overdue, search, page-task, and si
 
 1. **BUG-026 — Task edit modal fixes.** The Complete button and some field updates don't save. `TaskEditor.tsx` sends all fields every save (risks nulling untouched dates) and the modal closes before the API responds. See `BUGS.md` for full investigation. Approach: dirty-field tracking in TaskEditor, await API response before closing modal, drop `setTimeout` workaround.
 
-2. **BUG-027 — Login page / delete dialog constrained to sidebar.** Two related layout bugs: (a) the delete confirmation modal in `Sidebar.tsx` is nested inside a container with `transform: translateX(0)`, which creates a new CSS containing block and traps the `fixed` modal within the sidebar area instead of the viewport; (b) the login page may render inside the app shell in some edge cases. See `BUGS.md`. Approach: move `ConfirmationModal` to `LayoutWrapper` level, use a softer path check for login bypass.
+2. ~~**BUG-027 — Login page / delete dialog constrained to sidebar.**~~ ✅ Fixed (2026-12-07, commit `3d4fe5b`). Login path normalization + ConfirmationModal portaled to document.body.
 
 3. Observe live inbox processing and record concrete friction or incorrect suggestions.
 
