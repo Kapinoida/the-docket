@@ -3,8 +3,9 @@
 import { useEffect, useState, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ChevronRight, Folder, FileText, Trash2, Hash, X, Plus, Star, FolderInput, Download, RefreshCw, CheckSquare, Link as LinkIcon } from 'lucide-react';
+import { ChevronRight, Folder, FileText, Trash2, Hash, X, Plus, Star, FolderInput, Download, RefreshCw, CheckSquare, Link as LinkIcon, Maximize2 } from 'lucide-react';
 import V2Editor from '../../../components/v2/editor/Editor';
+import ComposeMode from '../../../components/v2/editor/ComposeMode';
 import { Page, Task } from '../../../types';
 
 import { ConfirmationModal } from '../../../components/modals/ConfirmationModal';
@@ -37,7 +38,23 @@ export default function PageView() {
   const [showMoveModal, setShowMoveModal] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
+  const [isComposeMode, setIsComposeMode] = useState(false);
+  const [composeToolbarContainer, setComposeToolbarContainer] = useState<HTMLElement | null>(null);
   const exportRef = useRef<(() => void) | null>(null);
+
+  // Get the toolbar container element when compose mode is active
+  useEffect(() => {
+    if (isComposeMode) {
+      // Wait for the compose mode to render, then find the toolbar slot
+      const timer = setTimeout(() => {
+        const slot = document.querySelector('[data-compose-toolbar-slot]') as HTMLElement;
+        setComposeToolbarContainer(slot);
+      }, 0);
+      return () => clearTimeout(timer);
+    } else {
+      setComposeToolbarContainer(null);
+    }
+  }, [isComposeMode]);
 
   const handleSaveStateChange = (saving: boolean, saved: Date | null) => {
     setIsSaving(saving);
@@ -49,6 +66,35 @@ export default function PageView() {
   };
 
   const handleExport = () => exportRef.current?.();
+
+  // Keyboard shortcuts for compose mode
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Ctrl/Cmd + Shift + Enter to toggle compose mode
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'Enter') {
+        e.preventDefault();
+        setIsComposeMode(prev => !prev);
+        return;
+      }
+
+      // Escape to exit compose mode (only if no other modal/menu is open)
+      if (e.key === 'Escape' && isComposeMode) {
+        // Don't exit if a compose format toolbar or other popup is open
+        const target = e.target as HTMLElement;
+        const isInPopup = target.closest('[data-compose-format]') || 
+                          target.closest('[role="dialog"]') ||
+                          target.closest('[role="listbox"]') ||
+                          target.closest('.ProseMirror-suggestion');
+        if (!isInPopup) {
+          e.preventDefault();
+          setIsComposeMode(false);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isComposeMode]);
 
   useEffect(() => {
     if (id) {
@@ -360,6 +406,14 @@ export default function PageView() {
 
             {/* Actions */}
             <div className="flex items-center gap-1">
+            {/* Compose mode toggle */}
+            <button
+                onClick={() => setIsComposeMode(true)}
+                className="p-2 text-text-muted hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg transition-colors"
+                title="Enter compose mode (Ctrl+Shift+Enter)"
+            >
+                <Maximize2 size={18} />
+            </button>
             {/* Save indicator */}
             <div className="flex items-center mr-1 h-6 min-w-[24px] justify-end" title={lastSaved ? `Last saved at ${lastSaved.toLocaleTimeString()}` : 'Unsaved'}>
                 {isSaving ? (
@@ -543,14 +597,24 @@ export default function PageView() {
         )}
       </div>
       
-      <V2Editor
-          pageId={page.id}
-          pageTitle={page.title}
-          initialContent={page.content}
-          initialUpdatedAt={page.updated_at}
-          onSaveStateChange={handleSaveStateChange}
-          onExportReady={handleExportReady}
-      />
+      {/* Editor wrapped in ComposeMode - always renders once, ComposeMode handles positioning */}
+      <ComposeMode
+        isOpen={isComposeMode}
+        onClose={() => setIsComposeMode(false)}
+        pageTitle={page.title}
+        isSaving={isSaving}
+      >
+        <V2Editor
+            pageId={page.id}
+            pageTitle={page.title}
+            initialContent={page.content}
+            initialUpdatedAt={page.updated_at}
+            onSaveStateChange={handleSaveStateChange}
+            onExportReady={handleExportReady}
+            composeMode={isComposeMode}
+            composeToolbarContainer={composeToolbarContainer}
+        />
+      </ComposeMode>
 
 
       <ConfirmationModal

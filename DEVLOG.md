@@ -10,6 +10,15 @@ Use this format:
 
 ---
 
+## [2026-12-07] – Add Compose mode for distraction-free writing
+- **What changed:** Added Compose mode as a full-screen overlay writing environment for pages. Features include: centered writing column (~720px), minimal UI with subtle header that fades when idle, body scroll lock, keyboard shortcuts (Ctrl/Cmd+Shift+Enter to toggle, Escape to exit), save status indicator, and format toolbar toggle. The existing TipTap editor is reused (not duplicated) with adjusted styling for compose mode. Toolbar is hidden by default and revealed via format button using React portal. All existing editor functionality (Markdown shortcuts, slash commands, autosave, conflict detection) remains intact.
+- **Why:** Users requested a Scrivener-style distraction-free writing mode to focus on content without UI chrome. The implementation reuses the existing editor infrastructure rather than creating a separate document model.
+- **Affected areas:** `src/components/v2/editor/ComposeMode.tsx` (new), `src/components/v2/editor/Editor.tsx` (compose mode prop and toolbar portal), `src/app/page/[id]/page.tsx` (compose mode state and keyboard shortcuts), `src/components/v2/editor/__tests__/ComposeMode.test.tsx` (8 new tests).
+- **Migration needed:** No. Frontend-only feature.
+- **Testing:** 755 tests pass (8 new). TypeScript clean. ESLint clean.
+
+---
+
 ## [2026-12-07] – Fix BUG-027: Login layout and delete confirmation modal
 - **What changed:** Fixed two related layout bugs. (1) Login page now correctly bypasses the app shell for all path variants: `/login`, `/login/` (trailing slash), `/login?redirect=...`. The pathname is normalized by stripping trailing slashes before comparison. (2) ConfirmationModal is now rendered via `createPortal` to `document.body`, breaking out of the CSS containing block created by the sidebar's `transform: translateX(0)` class. The delete confirmation dialog (and any other ConfirmationModal use) now centers over the full viewport instead of being constrained to the sidebar width.
 - **Why:** Login page rendered cramped inside the sidebar layout for URL variants with trailing slashes. Delete confirmation modal appeared tiny and trapped in the sidebar on desktop because CSS `transform` on an ancestor creates a new containing block for `position: fixed` descendants. Portaling the modal to body restores true-viewport positioning.

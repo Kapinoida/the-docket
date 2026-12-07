@@ -20,6 +20,7 @@ import { CollapsibleBlockExtension } from './extensions/CollapsibleBlockExtensio
 import { DecisionExtension } from './extensions/DecisionExtension';
 import { Markdown } from 'tiptap-markdown';
 import { useEffect, useState, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { RefreshCw, AlertTriangle } from 'lucide-react';
 import { EditorToolbar, exportMarkdown } from './EditorToolbar';
 import { GlobalDragHandle, dragStore } from './GlobalDragHandle';
@@ -33,9 +34,13 @@ interface EditorProps {
   initialUpdatedAt: Date;
   onSaveStateChange?: (isSaving: boolean, lastSaved: Date | null) => void;
   onExportReady?: (exportFn: () => void) => void;
+  /** When true, hides the toolbar and adjusts styling for compose mode */
+  composeMode?: boolean;
+  /** When in compose mode and toolbar is shown, render toolbar into this container */
+  composeToolbarContainer?: HTMLElement | null;
 }
 
-export default function V2Editor({ pageId, pageTitle, initialContent, initialUpdatedAt, onSaveStateChange, onExportReady }: EditorProps) {
+export default function V2Editor({ pageId, pageTitle, initialContent, initialUpdatedAt, onSaveStateChange, onExportReady, composeMode = false, composeToolbarContainer }: EditorProps) {
   const [isSaving, setIsSaving] = useState(false);
   const [lastSaved, setLastSaved] = useState<Date | null>(initialUpdatedAt ? new Date(initialUpdatedAt) : null);
   
@@ -163,7 +168,9 @@ export default function V2Editor({ pageId, pageTitle, initialContent, initialUpd
     immediatelyRender: false,
     editorProps: {
       attributes: {
-        class: 'prose prose-lg max-w-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/30 focus-visible:ring-inset min-h-[50vh] p-4 md:p-8 pl-12 md:pl-14 pb-[40vh]',
+        class: composeMode
+          ? 'prose prose-lg max-w-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/30 focus-visible:ring-inset min-h-[50vh] pb-[40vh] text-[#e0e0e0]'
+          : 'prose prose-lg max-w-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/30 focus-visible:ring-inset min-h-[50vh] p-4 md:p-8 pl-12 md:pl-14 pb-[40vh]',
       },
       handleDrop: (view, event, slice, moved) => {
         // 1. Handle File Uploads (Images)
@@ -363,8 +370,8 @@ export default function V2Editor({ pageId, pageTitle, initialContent, initialUpd
           
           // If cursor is significantly away from center (e.g., > 50px)
           if (Math.abs(distance) > 50) {
-             // Find scrolling container (main)
-             const scroller = view.dom.closest('main') || window;
+             // Find scrolling container: compose mode uses [data-compose-scroll], otherwise <main>
+             const scroller = view.dom.closest('[data-compose-scroll]') || view.dom.closest('main') || window;
              scroller.scrollBy({ top: distance, behavior: 'smooth' });
           }
       }
@@ -471,7 +478,7 @@ export default function V2Editor({ pageId, pageTitle, initialContent, initialUpd
   }
 
   return (
-    <div className="max-w-6xl mx-auto">
+    <div className={composeMode ? '' : 'max-w-6xl mx-auto'}>
         {hasNewerVersion && (
             <div className="mb-4 p-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700 rounded-lg flex items-center justify-between text-amber-800 dark:text-amber-200">
                 <div className="flex items-center gap-2">
@@ -488,18 +495,29 @@ export default function V2Editor({ pageId, pageTitle, initialContent, initialUpd
             </div>
         )}
 
-<div className="mb-4 pb-2 border-b border-border-default">
-             <EditorToolbar editor={editor} pageTitle={pageTitle} />
-        </div>
+        {/* Standard toolbar - hidden in compose mode */}
+        {!composeMode && (
+          <div className="mb-4 pb-2 border-b border-border-default">
+            <EditorToolbar editor={editor} pageTitle={pageTitle} />
+          </div>
+        )}
 
-      <EditorContent editor={editor} />
-      
-      {/* Global Handle Overlay */}
-      <GlobalDragHandle editor={editor} pageId={pageId} />
-      
-      <div className="mt-8 pt-8 border-t text-xs text-gray-400 opacity-50 hover:opacity-100 transition-opacity">
-          Type <code>/</code> for commands, <code>[ ]</code> for checks, or select text to format.
-      </div>
+        {/* Compose mode toolbar - rendered via portal into ComposeMode's toolbar slot */}
+        {composeMode && composeToolbarContainer && (
+          createPortal(
+            <EditorToolbar editor={editor} pageTitle={pageTitle} />,
+            composeToolbarContainer
+          )
+        )}
+
+        <EditorContent editor={editor} />
+        
+        {/* Global Handle Overlay - disabled in compose mode for cleaner writing */}
+        {!composeMode && <GlobalDragHandle editor={editor} pageId={pageId} />}
+        
+        <div className="mt-8 pt-8 border-t text-xs text-gray-400 opacity-50 hover:opacity-100 transition-opacity">
+            Type <code>/</code> for commands, <code>[ ]</code> for checks, or select text to format.
+        </div>
     </div>
   );
 }

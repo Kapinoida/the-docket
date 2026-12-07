@@ -407,10 +407,11 @@ Statuses: `🔴 Not Started` | `🟡 In Progress` | `🟢 Complete` | `⛔ Block
   **Status:** 🔴 Not Started
   **Reported:** 2026-11-18 (via Hermes, from Dave)
 
-- [ ] **Compose mode for pages** 🔴
+- [x] **Compose mode for pages** 🟢
   *Dave: "a compose mode where it would go full screen, be generally minimal as possible, and allow for the typing to be good." A distraction-free full-screen writing view for pages: hide the sidebar and page chrome, center a comfortable measure, and keep typing responsive. Existing Markdown-style shortcuts (`#` headings, `- ` bullets, and similar TipTap input rules) must keep working. Related to the Bitter reading/writing typography lane. Verify in the live editor after the change.*
-  **Status:** 🔴 Not Started
+  **Status:** 🟢 Complete
   **Reported:** 2026-12-07 (via Hermes, from Dave, Docket Improvements page task #816)
+  *Completed: 2026-12-07*
 
 - [x] **Dashboard overhaul round 2** 🟢
   *Dave: "Dashboard cleanup - Need overhaul and better tools on hand. Styling, functions, accessibility. Drag and drop calendaring, etc." The round-1 action-card redesign (2026-09-01) landed; this is the follow-up pass: more tools available directly from the dashboard, styling polish, accessibility, and drag-and-drop calendaring on the dashboard surface.*
