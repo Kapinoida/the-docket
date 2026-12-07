@@ -402,6 +402,16 @@ Statuses: `🔴 Not Started` | `🟡 In Progress` | `🟢 Complete` | `⛔ Block
 ## 🎯 Near‑term (1–3 months)
 
 ### Feature Work
+- [ ] **Focus pane in the right sidebar** 🔴
+  *A persistent focus/timer panel in the right sidebar that follows you across pages. Instead of navigating to `/focus`, the focus timer, current session status, and ambient sound controls would live in a sidebar panel accessible from any page. The panel needs to persist state across page loads (timer running, time elapsed, active ambience/music) and sync properly when the main content area swaps pages. Builds on the existing `FocusContext`, `SoundContext`, and `RightSidebar` infrastructure. Requires: moving focus state to a shared context that survives SPA navigation, wiring the right sidebar to show/hide the focus panel, and ensuring timer ticks don't reset on page change.*
+  **Status:** 🔴 Not Started
+  **Reported:** 2026-11-18 (via Hermes, from Dave)
+
+- [ ] **Compose mode for pages** 🔴
+  *Dave: "a compose mode where it would go full screen, be generally minimal as possible, and allow for the typing to be good." A distraction-free full-screen writing view for pages: hide the sidebar and page chrome, center a comfortable measure, and keep typing responsive. Existing Markdown-style shortcuts (`#` headings, `- ` bullets, and similar TipTap input rules) must keep working. Related to the Bitter reading/writing typography lane. Verify in the live editor after the change.*
+  **Status:** 🔴 Not Started
+  **Reported:** 2026-12-07 (via Hermes, from Dave, Docket Improvements page task #816)
+
 - [x] **Dashboard overhaul round 2** 🟢
   *Dave: "Dashboard cleanup - Need overhaul and better tools on hand. Styling, functions, accessibility. Drag and drop calendaring, etc." The round-1 action-card redesign (2026-09-01) landed; this is the follow-up pass: more tools available directly from the dashboard, styling polish, accessibility, and drag-and-drop calendaring on the dashboard surface.*
   **Status:** 🟢 Complete

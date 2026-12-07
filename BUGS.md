@@ -469,6 +469,7 @@ Implemented Dave's preferred multi-line capture approach:
 
 **Status:** ✅ Fixed
 **Reported:** 2026-11-18 (by Dave)
+**Commit:** b86a9ea
 **Area:** `src/components/TaskEditor.tsx`, `src/components/TaskEditModal.tsx`, `src/contexts/TaskEditContext.tsx`
 
 ### User-visible symptoms
@@ -546,6 +547,74 @@ Since there's no dirty-field tracking, editing one field (e.g., commitment_level
 2. Fix `onClose()` in TaskEditModal to only fire after the API call completes (or at minimum, catch errors before closing)
 3. Fix `dueDate` handling to send `undefined` (not `null`) when the date field wasn't touched
 4. Fix Complete button to use `handleSave` directly rather than `setTimeout` workaround
+
+---
+
+## BUG-027 — Login page and delete confirmation constrained to sidebar
+
+**Status:** 🔍 Open
+**Reported:** 2026-11-18 (by Dave)
+**Area:** `src/app/layout.tsx`, `src/components/ProvidersWrapper.tsx`, `src/components/v2/Sidebar.tsx`, `src/components/v2/LayoutWrapper.tsx`
+
+### User-visible symptoms
+
+1. **Login page appears inside the sidebar layout** — instead of a full-screen centered login form, the page renders with the sidebar visible next to the login form, making it look cramped and misplaced.
+
+2. **Delete page confirmation dialog stays within the sidebar** — clicking the trash icon on a page in the sidebar opens a confirmation modal that appears constrained to the sidebar width (~224px) instead of centered over the full page.
+
+### Investigation (Hermes, 2026-11-18)
+
+**Issue 1 — Login page bypass may not cover all cases:**
+
+`ProvidersWrapper.tsx:19` correctly detects `/login` and skips `LayoutWrapper` entirely:
+
+```typescript
+if (pathname === '/login') {
+  return (
+    <ThemeProvider ...>
+      {children}
+    </ThemeProvider>
+  );
+}
+```
+
+`usePathname()` returns the path without query strings, so `?redirect=...` doesn't affect the match. However:
+
+- Strict equality (`===`) means `/Login`, `/login/`, or any URL-normalization variant would NOT be caught, causing the login page to render inside `LayoutWrapper` with the sidebar present.
+- The body element (`layout.tsx:63`) uses `flex h-screen` — when the login form renders as the only child of a flex container, `min-h-screen` on the login form should fill the viewport, but this may produce different results across viewport sizes and orientations.
+
+**Issue 2 — CSS containing block from sidebar `transform`:**
+
+The sidebar container in `LayoutWrapper.tsx:78-87` uses:
+
+```html
+className={`fixed inset-y-0 left-0 z-50 transform transition-transform ... md:relative md:translate-x-0 ...`}
+```
+
+The `md:translate-x-0` Tailwind class applies `transform: translateX(0)` at desktop breakpoints. In CSS, **any non-none `transform` value on an ancestor creates a new containing block for all `position: fixed` descendants** (per CSS Transforms spec).
+
+`ConfirmationModal` is rendered as a child of `Sidebar` (`Sidebar.tsx:478-485`), which is inside this container. Its `fixed inset-0` positioning is therefore relative to the sidebar container (~224px wide), not the viewport.
+
+**On desktop:** the sidebar is a thin strip on the left → modal appears as a tiny, clipped overlay inside the sidebar.
+**On mobile:** the sidebar animates in as a full-screen overlay → modal appears full-screen (masking the issue).
+
+### Root cause summary
+
+| Issue | Root cause | 
+|-------|------------|
+| Login in sidebar | Strict pathname check or edge cases where login renders inside app shell |
+| Delete dialog constrained | `ConfirmationModal` nested inside a container with `transform: translateX(0)`, which changes the positioning context for `fixed` children |
+
+### Impact
+
+- **Medium** — login page looks broken on first visit; delete confirmation is nearly unusable on desktop (users may click outside the modal accidentally, triggering accidental deletes or dismissing without noticing)
+- Affects all desktop users of the sidebar delete flow
+
+### Next steps
+
+1. Move `ConfirmationModal` out of `Sidebar.tsx` and into `LayoutWrapper.tsx` so it's rendered at the app-shell level, outside any `transform` container
+2. Alternatively, remove `transform` classes from the sidebar container and use `translate` via `style` or a non-transform approach
+3. For the login page, use a more robust path check (`pathname.startsWith('/login')` or a middleware-level redirect) and verify no session-expiry edge case bypasses the standalone path
 
 ### Implementation (Daedalus, 2026-01-20)
 
