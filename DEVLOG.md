@@ -10,6 +10,13 @@ Use this format:
 
 ---
 
+## [2026-12-07] – Add browser fullscreen support to Compose mode
+
+- **What changed:** Added browser-level fullscreen support to Compose mode. Users can now toggle true fullscreen (hiding browser chrome) using the fullscreen button in the compose header or pressing F11. The fullscreen button uses the browser's Fullscreen API and syncs state via the fullscreenchange event. Added 4 new tests for fullscreen functionality.
+- **Why:** Users requested a way to go beyond just the compose overlay and hide browser UI for even more distraction-free writing.
+- **Affected areas:** ComposeMode.tsx (fullscreen button, state management), page.tsx (F11 keyboard shortcut), ComposeMode.test.tsx (4 new tests)
+- **Migration needed:** No
+
 ## [2026-12-07] – Add Compose mode for distraction-free writing
 - **What changed:** Added Compose mode as a full-screen overlay writing environment for pages. Features include: centered writing column (~720px), minimal UI with subtle header that fades when idle, body scroll lock, keyboard shortcuts (Ctrl/Cmd+Shift+Enter to toggle, Escape to exit), save status indicator, and format toolbar toggle. The existing TipTap editor is reused (not duplicated) with adjusted styling for compose mode. Toolbar is hidden by default and revealed via format button using React portal. All existing editor functionality (Markdown shortcuts, slash commands, autosave, conflict detection) remains intact.
 - **Why:** Users requested a Scrivener-style distraction-free writing mode to focus on content without UI chrome. The implementation reuses the existing editor infrastructure rather than creating a separate document model.

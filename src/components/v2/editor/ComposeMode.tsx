@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { X, Type } from 'lucide-react';
+import { X, Type, Maximize, Minimize } from 'lucide-react';
 
 interface ComposeModeProps {
   isOpen: boolean;
@@ -30,8 +30,37 @@ export default function ComposeMode({
   const headerRef = useRef<HTMLDivElement>(null);
   const [showToolbar, setShowToolbar] = useState(false);
   const [headerVisible, setHeaderVisible] = useState(true);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const lastMouseY = useRef(0);
   const idleTimer = useRef<NodeJS.Timeout | null>(null);
+
+  // Fullscreen change handler
+  const handleFullscreenChange = useCallback(() => {
+    setIsFullscreen(!!document.fullscreenElement);
+  }, []);
+
+  // Listen for fullscreen changes
+  useEffect(() => {
+    if (!isOpen) return;
+
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+    };
+  }, [isOpen, handleFullscreenChange]);
+
+  // Toggle browser fullscreen
+  const toggleFullscreen = useCallback(async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch (error) {
+      console.error('Fullscreen toggle failed:', error);
+    }
+  }, []);
 
   // Body scroll lock when compose mode is active
   useEffect(() => {
@@ -152,6 +181,21 @@ export default function ComposeMode({
             aria-expanded={showToolbar}
           >
             <Type size={16} />
+          </button>
+
+          {/* Fullscreen button - toggles browser fullscreen */}
+          <button
+            onClick={toggleFullscreen}
+            className={`p-2 rounded-lg transition-colors ${
+              isFullscreen
+                ? 'text-white bg-[#333]'
+                : 'text-[#888] hover:text-white hover:bg-[#333]'
+            }`}
+            title={isFullscreen ? 'Exit fullscreen (F11)' : 'Enter fullscreen (F11)'}
+            aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+            aria-pressed={isFullscreen}
+          >
+            {isFullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
           </button>
         </div>
       </div>

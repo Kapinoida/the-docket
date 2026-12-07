@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import ComposeMode from '../ComposeMode';
 
 describe('ComposeMode', () => {
@@ -109,5 +109,105 @@ describe('ComposeMode', () => {
     );
 
     expect(screen.getByText('Untitled')).toBeInTheDocument();
+  });
+
+  it('renders fullscreen toggle button', () => {
+    render(
+      <ComposeMode isOpen={true} onClose={mockOnClose} pageTitle="Test Page">
+        {mockChildren}
+      </ComposeMode>
+    );
+
+    const fullscreenButton = screen.getByRole('button', { name: /enter fullscreen/i });
+    expect(fullscreenButton).toBeInTheDocument();
+    expect(fullscreenButton).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('shows correct fullscreen button state when in browser fullscreen', () => {
+    // Mock fullscreen element
+    Object.defineProperty(document, 'fullscreenElement', {
+      writable: true,
+      value: document.documentElement,
+    });
+
+    render(
+      <ComposeMode isOpen={true} onClose={mockOnClose} pageTitle="Test Page">
+        {mockChildren}
+      </ComposeMode>
+    );
+
+    // Trigger fullscreen change event to update component state
+    act(() => {
+      document.dispatchEvent(new Event('fullscreenchange'));
+    });
+
+    const fullscreenButton = screen.getByRole('button', { name: /exit fullscreen/i });
+    expect(fullscreenButton).toBeInTheDocument();
+    expect(fullscreenButton).toHaveAttribute('aria-pressed', 'true');
+
+    // Cleanup
+    Object.defineProperty(document, 'fullscreenElement', {
+      writable: true,
+      value: null,
+    });
+    act(() => {
+      document.dispatchEvent(new Event('fullscreenchange'));
+    });
+  });
+
+  it('calls requestFullscreen when fullscreen button is clicked', async () => {
+    const requestFullscreen = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(document.documentElement, 'requestFullscreen', {
+      writable: true,
+      value: requestFullscreen,
+    });
+
+    render(
+      <ComposeMode isOpen={true} onClose={mockOnClose} pageTitle="Test Page">
+        {mockChildren}
+      </ComposeMode>
+    );
+
+    const fullscreenButton = screen.getByRole('button', { name: /enter fullscreen/i });
+    fireEvent.click(fullscreenButton);
+
+    expect(requestFullscreen).toHaveBeenCalledTimes(1);
+  });
+
+  it('calls exitFullscreen when already in fullscreen and button is clicked', async () => {
+    const exitFullscreen = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(document, 'fullscreenElement', {
+      writable: true,
+      value: document.documentElement,
+    });
+    Object.defineProperty(document, 'exitFullscreen', {
+      writable: true,
+      value: exitFullscreen,
+    });
+
+    render(
+      <ComposeMode isOpen={true} onClose={mockOnClose} pageTitle="Test Page">
+        {mockChildren}
+      </ComposeMode>
+    );
+
+    // Trigger fullscreen change event to update component state
+    act(() => {
+      document.dispatchEvent(new Event('fullscreenchange'));
+    });
+
+    const fullscreenButton = screen.getByRole('button', { name: /exit fullscreen/i });
+    fireEvent.click(fullscreenButton);
+
+    expect(exitFullscreen).toHaveBeenCalledTimes(1);
+
+    // Cleanup
+    Object.defineProperty(document, 'fullscreenElement', {
+      writable: true,
+      value: null,
+    });
+    act(() => {
+      document.dispatchEvent(new Event('fullscreenchange'));
+    });
   });
 });

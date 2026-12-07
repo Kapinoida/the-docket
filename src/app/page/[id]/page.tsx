@@ -77,6 +77,16 @@ export default function PageView() {
         return;
       }
 
+      // F11 to toggle browser fullscreen when in compose mode
+      if (e.key === 'F11' && isComposeMode) {
+        e.preventDefault();
+        const fullscreenButton = document.querySelector('[aria-label*="fullscreen"]') as HTMLButtonElement;
+        if (fullscreenButton) {
+          fullscreenButton.click();
+        }
+        return;
+      }
+
       // Escape to exit compose mode (only if no other modal/menu is open)
       if (e.key === 'Escape' && isComposeMode) {
         // Don't exit if a compose format toolbar or other popup is open
