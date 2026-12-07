@@ -1,5 +1,5 @@
 import { Pool } from 'pg';
-import { Page, Task, PageItem, PageItemType } from '../types';
+import { Page, Task, PageItem, PageItemType, Folder } from '../types';
 
 // Database connection pool
 const pool = new Pool({
@@ -430,9 +430,18 @@ export async function deleteCompletedTasks(): Promise<number> {
 
 // --- Folder Data Access ---
 
-export async function getFolders(): Promise<any[]> {
+function toFolder(row: any): Folder {
+  return {
+    id: String(row.id),
+    name: row.name,
+    parentId: row.parent_id != null ? String(row.parent_id) : undefined,
+    createdAt: new Date(row.created_at),
+  };
+}
+
+export async function getFolders(): Promise<Folder[]> {
   const res = await pool.query('SELECT * FROM folders ORDER BY name ASC');
-  return res.rows;
+  return res.rows.map(toFolder);
 }
 
 export async function createFolder(name: string, parentId?: number | null): Promise<any> {
