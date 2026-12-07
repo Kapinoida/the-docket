@@ -631,3 +631,43 @@ Two focused changes, no API/middleware/auth changes:
 - `src/__tests__/bugfix-027.test.tsx` — 8 new regression tests
 
 **Commit:** Pending
+
+
+---
+
+## BUG-028 — Sidebar folders render flat: nested folders not shown
+
+**Status:** 🐛 Open
+**Severity:** Medium
+**Reported:** 2026-12-07 (via Hermes, from Dave: nested folders seem to have broken)
+**Area:** `src/pages/api/v2/folders.ts`, `src/lib/db.ts` (`getFolders`), `src/components/FolderTree.tsx`
+
+### User-visible symptoms
+
+Folders that are nested in the database appear as top-level items in the sidebar Files tree. Parent/child structure is not shown, so nesting looks lost.
+
+### Investigation (Hermes, 2026-12-07, live)
+
+- `folders` table has `parent_id` and the FK is intact. Seven rows have a parent set (for example Data Dashboard → Work, Hermes → Self-hosted Server, edIT and Games → Projects). The data is not lost.
+- `GET /api/v2/folders` returns `getFolders()` raw rows (`SELECT * FROM folders`). Keys are `id`, `name`, `parent_id`, `created_at`. No `parentId` key is sent.
+- `FolderTree.tsx` builds the tree from `parentId` (camelCase): `buildFolderTree` (~line 586), the child filter (~line 66, ~line 381), and the reparent handler (~line 717). Because `parentId` is always undefined, every folder is treated as a root and the tree renders flat.
+- POST `/api/v2/folders` and PATCH `/api/v2/folders/[id]` already accept `parentId` and write `parent_id` correctly. Only the read path is broken, so this is a display bug, not a data-loss bug.
+- Likely introduced with the Files-section unification (commit `9c15eeb`), but the exact introducing commit is not yet traced.
+
+### Proposed fix
+
+1. Map each row in the GET handler (or in `getFolders`) to the `Folder` shape: `parentId: row.parent_id` alongside `id` and `name`. Keep `parent_id` if anything else still reads it.
+2. Normalize id types. `Folder` in `src/types/index.ts` declares `id: string` and `parentId?: string`, but the DB returns numbers. Some comparisons use strict `===` (~line 381) and some use `String(...)` (~line 66). Compare consistently, either by stringifying both sides or by mapping both to strings.
+3. Add a regression test that GET `/api/v2/folders` returns `parentId` for a nested folder, and that `buildFolderTree` produces children for it.
+
+### Verification
+
+- Live: the Files tree shows Data Dashboard under Work, Hermes under Self-hosted Server, and edIT and Games under Projects.
+- Create a subfolder from the UI, reload, and confirm it stays nested.
+- Move a folder under another via the reparent handler, reload, and confirm.
+
+### Impact
+
+Blocks the folder reorganization (the planned nesting for Work, Home, Self-hosted, Career and Writing, and Projects). Until this is fixed, the sidebar can't show the structure we're building.
+
+**Commit:** Pending
