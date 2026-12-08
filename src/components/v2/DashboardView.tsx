@@ -42,10 +42,10 @@ export default function DashboardView() {
   });
 
   return (
-    <div className="flex-1 px-4 py-6 md:p-8 bg-bg-primary overflow-y-auto">
+    <div className="flex-1 px-4 py-4 md:p-6 bg-bg-primary overflow-y-auto">
       <div className="w-full">
         {/* Header */}
-        <div className="mb-8">
+        <div className="mb-4">
           <div className="flex items-center justify-between">
             <h1 className="text-2xl md:text-3xl font-bold text-text-primary flex items-center gap-2 md:gap-3">
               <div className="p-2 bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-lg">
@@ -98,7 +98,7 @@ export default function DashboardView() {
         ) : (
           <>
             {/* Action Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4 mb-8">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 md:gap-3 mb-4">
               <DashboardActionCard
                 count={counts.overdue}
                 label="Needs attention"
@@ -170,7 +170,7 @@ export default function DashboardView() {
             </div>
 
             {/* Quick Actions */}
-            <div className="bg-bg-secondary rounded-2xl border border-border-subtle shadow-sm p-4 md:p-5 mb-8">
+            <div className="bg-bg-secondary rounded-2xl border border-border-subtle shadow-sm p-3 md:p-4 mb-4">
               <h3 className="text-sm font-semibold text-text-primary mb-3 flex items-center gap-2">
                 <CheckSquare className="text-indigo-500" size={16} />
                 Quick actions
@@ -213,7 +213,7 @@ export default function DashboardView() {
 
             {/* Today's Commitments */}
             {todayTotal > 0 && (
-              <div className="bg-bg-secondary rounded-2xl border border-border-subtle shadow-sm p-6 mb-8">
+              <div className="bg-bg-secondary rounded-2xl border border-border-subtle shadow-sm p-4 mb-4">
                 <div className="flex items-center justify-between mb-4">
                   <h3 className="text-lg font-bold text-text-primary flex items-center gap-2">
                     <Flag className="text-purple-500" size={18} />
@@ -317,7 +317,7 @@ export default function DashboardView() {
             )}
 
             {/* Weekly Calendar */}
-            <div className="bg-bg-secondary rounded-2xl border border-border-subtle shadow-sm p-6">
+            <div className="bg-bg-secondary rounded-2xl border border-border-subtle shadow-sm p-4">
               <div className="flex items-center justify-between mb-6">
                 <h3 className="text-xl font-bold text-text-primary flex items-center gap-2">
                   <Calendar className="text-purple-500" size={20} />
